@@ -1,0 +1,285 @@
+# Shadow API — especificação funcional e técnica de telas
+
+Documento de partida para implementação do frontend a partir do contrato existente. Requisitos de produto e rotas do backend são separados: os caminhos de tela abaixo são propostas para o cliente e não são endpoints.
+
+Fonte da verdade para payloads e comportamento do serviço: [backend-api.md](../backend/backend-api.md). Se um requisito visual pedir dado que as rotas não retornam, não inventar resposta nem derivar status; registrar a lacuna e tratar como decisão de produto/backend.
+
+Stack escolhida e backlog do MVP: [frontend-tasks.md](../frontend/frontend-tasks.md).
+
+Referência visual inicial de Design: [Shadow API — Visão do Produto no Figma](https://www.figma.com/slides/an0tdaIt4XYHwe0yh2l86K/Shadow-API-%25E2%2580%2594-Vis%25C3%25A3o-do-Produto?node-id=2-2&t=UqBumrSEFqpKXD8L-0). Em caso de divergência, esta especificação e o contrato do backend definem o comportamento; esclarecer com o owner qualquer decisão ainda não documentada. Divergência puramente visual do Figma (cor, layout, espaçamento) sem conflito com o contrato é registrada como proposta em [visual-review.md](./visual-review.md) e só é aplicada após decisão do usuário.
+
+## 1. Navegação inicial proposta
+
+| Caminho do frontend | Tela | Acesso / saída |
+|---|---|---|
+| `/suites` | Lista de suites | Entrada do MVP; criar ou abrir suite |
+| `/suites/:suiteId` | Detalhe e editor de suite/steps | Abrir suite, editar steps, iniciar run |
+| `/runs/new?suiteId=:suiteId` | Configuração da execução | Escolher DUAL/SINGLE e informar base(s) |
+| `/runs/:runId` | Estado e resultado da execução | Consultar run conhecida, continuar SINGLE, ver diffs |
+| `*` | Página 404 do frontend | Rota cliente não reconhecida; voltar para `/suites` |
+
+São propostas de rotas cliente, não parte do contrato do backend. `/login` **não é rota da SPA**: o login existe apenas como conceito no Figma, fora do MVP (decisão do usuário, DS-02, 2026-10-16); acessar `/login` cai no fallback 404. Não existe endpoint de listagem de runs. Não presumir que `/runs` possa ser preenchida por dados do serviço.
+
+## 2. Contratos de dados do frontend
+
+IDs são strings UUID. Arrays de suites, steps e diffs podem vir como `null`; normalizar para `[]`.
+
+```ts
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH' | 'HEAD' | 'OPTIONS';
+type RunMode = 'DUAL' | 'SINGLE';
+type RunStatus = 'RUNNING' | 'WAITING_USER' | 'COMPLETED';
+
+interface Suite {
+  id: string;
+  name: string;
+}
+
+interface Step {
+  id: string;
+  suite_id: string;
+  position: number;
+  method: HttpMethod;
+  path: string;
+  headers_json: string;
+  body_text: string;
+  extractors_json: string | null;
+}
+
+interface Run {
+  id: string;
+  suite_id: string;
+  mode: RunMode;
+  status: RunStatus;
+  base_a?: string;
+  base_b?: string;
+  base_single?: string;
+  created_at: string;
+}
+
+interface Diff {
+  id: string;
+  run_id: string;
+  step_id: string;
+  passed: boolean;
+  diff_json: string;
+  summary: string;
+  delta_latency_ms: number;
+  delta_bytes: number;
+}
+
+interface ApiError {
+  error: string;
+  timestamp: string;
+}
+```
+
+Os tipos acima refletem os exemplos do contrato; campos opcionais do Run podem ser omitidos ou nulos. O consumidor deve tolerar payloads incompletos e erros que não usam o envelope `ApiError`.
+
+### 2.1 Serviço HTTP
+
+Base URL local documentada: `http://localhost:8080`. Centralizar a base URL em configuração do cliente; não espalhar URLs de serviço nas telas.
+
+| Operação de cliente | Request | Sucesso esperado | Uso |
+|---|---|---|---|
+| `listSuites()` | `GET /suites` | `200`, lista ou `null` | Tela de suites |
+| `createSuite(name)` | `POST /suites`, JSON `{ name }` | `201 Suite` | Criar e navegar para suite retornada |
+| `getSuite(id)` | `GET /suites/{id}` | `200 Suite`; `404` | Cabeçalho da tela de edição |
+| `listSteps(suiteId)` | `GET /suites/{suiteId}/steps` | `200`, lista ou `null` | Editor e rótulos dos diffs |
+| `createStep(suiteId, input)` | `POST /suites/{suiteId}/steps`, JSON StepInput | `201 Step` | Adicionar chamada |
+| `updateStep(id, input)` | `PUT /steps/{id}`, JSON StepInput completo | `200 Step` | Salvar alterações e ordem |
+| `deleteStep(id)` | `DELETE /steps/{id}` | `204 No Content` | Remover step; não tentar parsear body |
+| `startDual(input)` | `POST /runs/dual`, JSON `{ suite_id, base_a, base_b }` | `201 Run` | Iniciar comparação |
+| `startSingle(input)` | `POST /runs/single/start`, JSON `{ suite_id, base }` | `201 Run` (`WAITING_USER`) | Capturar BEFORE |
+| `getRun(id)` | `GET /runs/{id}` | `200 Run`; `404` | Restaurar estado de uma run conhecida |
+| `continueSingle(id)` | `POST /runs/{id}/continue`, sem body | `200 Run` | Capturar AFTER |
+| `listDiffs(runId)` | `GET /runs/{id}/diffs` | `200`, lista ou `null` | Resultado da execução |
+
+Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Rotas sem body não precisam desse header.
+
+### 2.2 Dados que ainda não são acessíveis por rotas documentadas
+
+- Não há `GET /runs` ou endpoint de busca/histórico.
+- `GET /runs/{id}` retorna configuração/estado da run, não snapshots.
+- `GET /runs/{id}/diffs` retorna `Diff`; não retorna `status_code`, bodies BEFORE/AFTER ou valores brutos de latência/bytes de cada lado.
+- Logo, a UI pode exibir `passed`, `summary`, conteúdo parseado de `diff_json`, `delta_latency_ms` e `delta_bytes`; não deve prometer visualização de snapshots completos, payload bruto, status HTTP por base ou latência/bytes absolutos por base.
+- Para resolver um diff com nome/método/path, carregar steps da suite retornada pelo Run e associar `Diff.step_id` ao `Step.id`. Se não houver correspondência, exibir fallback com o identificador do step.
+- `extractors_json` é persistido, mas não é executado pelo runner. Não apresentar extrações como funcionalidade operacional.
+
+## 3. Definição por tela
+
+### 3.1 Lista de suites — `/suites`
+
+**Objetivo:** mostrar suites disponíveis e permitir iniciar uma suite nova.
+
+**Carregamento:** `GET /suites`.
+
+**Elementos:**
+
+- Cabeçalho “Suites” e ação principal “Nova suite”.
+- Lista de cards/linhas com nome e ação de abrir.
+- Estado vazio com explicação e ação de criar.
+- Loading inicial e erro recuperável com ação de tentar novamente.
+- Criar suite por formulário curto com `name`; após `201`, navegar para `/suites/:id` usando o ID retornado.
+
+**Regras:**
+
+- Tratar `null` como coleção vazia.
+- Não adicionar controles de busca, paginação, edição/renomeação ou exclusão de suite: não há suporte no contrato listado.
+- Bloquear submissão de nome vazio no cliente e apresentar falha de API junto ao formulário.
+
+### 3.2 Detalhe e editor — `/suites/:suiteId`
+
+**Carregamento:** `GET /suites/{suiteId}` e `GET /suites/{suiteId}/steps`. Podem ser carregados em paralelo. Se a suite não existir (`404`), mostrar estado de não encontrada com retorno à lista.
+
+**Lista de steps:**
+
+- Ordenar por `position` crescente.
+- Cada item mostra posição, método e path.
+- Ação para adicionar step; seleção de item abre o formulário de edição.
+- Remover requer confirmação e usa `DELETE /steps/{id}`; o `204` encerra a ação sem parsear JSON. No diálogo, o botão “Remover step” usa estilo destrutivo próprio (família vermelho/rose, contraste AA no texto e foco visível), distinto do botão primário; “Cancelar” continua recebendo o foco inicial (DS-02, decisão do usuário).
+- Exibir estado vazio quando a lista vier vazia/nula.
+
+**Formulário de StepInput completo:**
+
+```json
+{
+  "position": 0,
+  "method": "GET",
+  "path": "/api/items",
+  "headers_json": "{\"Accept\":\"application/json\"}",
+  "body_text": "",
+  "extractors_json": null
+}
+```
+
+- `method`: seletor limitado a `GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD`, `OPTIONS`.
+- `path`: campo de texto para caminho do endpoint.
+- `headers_json`: editor de texto JSON com validação sintática antes do envio. Enviar uma string contendo JSON, não objeto aninhado.
+- `body_text`: editor de texto; não presumir que todo body seja JSON.
+- `extractors_json`: iniciar como `null` no MVP; se vier de Step existente, preservar no PUT até que haja decisão para editar/expor este recurso. Não afirmar que os extractors são executados.
+- `position`: inteiro usado para definir a ordem. O runner executa pela posição crescente. Não há endpoint dedicado de reorder; para mover/reordenar, salvar StepInput completo com a nova posição via `PUT /steps/{id}`.
+- Atualizações usam `PUT` com todos os campos de StepInput, não atualização parcial.
+- Tratar validação `400`, recurso ausente `404`, mídia inválida `415` e erros não JSON.
+
+**Ação seguinte:** “Executar suite” abre `/runs/new?suiteId=:suiteId`.
+
+### 3.3 Configuração de run — `/runs/new`
+
+**Entrada:** `suiteId` pode vir da tela de suite. Se ausente, permitir selecionar suite carregada com `GET /suites`; não renderizar execução sem uma suite válida.
+
+**Controles:**
+
+- Seletor de modo DUAL ou SINGLE.
+- DUAL: campos `base_a` e `base_b`.
+- SINGLE: campo `base`.
+- Resumo da suite e total de steps quando já carregados.
+- Ação “Iniciar comparação”.
+
+**Submissão:**
+
+- DUAL envia `{ "suite_id": "...", "base_a": "...", "base_b": "..." }` para `POST /runs/dual`.
+- SINGLE envia `{ "suite_id": "...", "base": "..." }` para `POST /runs/single/start`.
+- Validar presença de suite e bases não vazias no cliente; validação final também pertence ao backend. Não inventar regras adicionais de formato de URL que não constam no contrato.
+- Desabilitar ação enquanto a requisição está em curso, prevenir envio duplicado e mostrar erro recuperável.
+- Após sucesso, navegar para `/runs/:runId` usando o ID retornado; iniciar carregamento do detalhe e diffs.
+
+### 3.4 Estado da execução — `/runs/:runId`
+
+**Carregamento:** `GET /runs/{id}`. `404` vira estado de run não encontrada. Usar `mode` e `status` para escolher o conteúdo da tela.
+
+**Identidade e navegação (DS-02, decisão do usuário):**
+
+- O título principal (h1) identifica a run pelo modo: “Run DUAL” ou “Run SINGLE”. O estado (“Em andamento”, “Aguardando intervenção”, “Concluída”) aparece em um badge junto ao título, com texto sempre visível (a cor não é o único indicador).
+- O ID da run fica visível em texto selecionável (fonte monoespaçada, quebra em qualquer ponto para não estourar a largura em 360 px) com um botão “Copiar ID” (rótulo acessível “Copiar ID da run”, alvo de no mínimo 44 px).
+  - Ao copiar com sucesso: confirmação curta e anunciada (“ID copiado”), sem tirar o foco do botão.
+  - Se a cópia falhar ou a área de transferência estiver indisponível: mensagem “Não foi possível copiar. Selecione o ID e copie manualmente.”; o ID continua visível e selecionável.
+- Ação “Voltar para a suite”, apontando para `/suites/:suite_id` da run, sem GET extra. Mantém-se a ação “Ir para suites”. Não há atalho “Nova run desta suite” (não aprovado).
+- Nos estados de carregamento, não encontrada e erro, o h1 continua genérico (“Run”, “Run não encontrada”, “Erro ao carregar run”), porque o modo ainda não é conhecido; o ID vindo da URL pode ser exibido como referência, rotulado como “ID informado”.
+
+**DUAL:**
+
+- A chamada de início executa sincronamente e só retorna depois dos steps; mostrar feedback/loading durante o `POST`, não presumir polling contínuo.
+- Após a resposta, apresentar estado retornado (esperado `COMPLETED`) e consultar `GET /runs/{id}/diffs`.
+- `RUNNING` é estado intermediário persistido; se for encontrado ao reabrir uma run, exibir estado em andamento sem assumir intervalo ou limite de polling que não foram definidos pelo contrato.
+- `WAITING_USER` em DUAL não está previsto no contrato. Se ocorrer, mostrar os metadados, o badge “Aguardando intervenção” e a mensagem neutra: “O serviço informou um estado não previsto para uma run DUAL. Não há ação disponível nesta tela.” Não oferecer “Continuar”, não carregar diffs e não sugerir erro do usuário. Manter “Voltar para a suite” e “Ir para suites”.
+
+**SINGLE:**
+
+- Quando `WAITING_USER`, mostrar instrução explícita: executar a intervenção fora do Shadow API e retornar para continuar. Não chamar continue automaticamente.
+- A ação “Continuar e comparar AFTER” chama `POST /runs/{id}/continue` sem body; desabilitar enquanto aguarda resposta.
+- Após `200`, atualizar o estado e carregar os diffs; o fluxo esperado termina em `COMPLETED`.
+- Manter o estado WAITING_USER visível em falha recuperável da continuação, permitindo tentar de novo sem iniciar outra run.
+
+### 3.5 Resultado e diffs
+
+**Dados:** `Run` + `Diff[]`; carregar suite steps para resolver `step_id` em método/path.
+
+**Apresentar:**
+
+- Modo, estado, suite e bases presentes na resposta Run; data/hora de `created_at`.
+- Um bloco ordenado por step/diff, com método/path se o step estiver disponível.
+- `passed` como “body igual”/“body diferente”, não como sucesso geral de API.
+- `summary` e diff formatado a partir da string `diff_json`. Fazer parse com tratamento de erro; para conteúdo não interpretável, mostrar `summary` e conteúdo bruto escapado como fallback claramente rotulado.
+- `delta_latency_ms` e `delta_bytes`, preservando sinal e usando rótulos coerentes com modo: B − A para DUAL, AFTER − BEFORE para SINGLE.
+- Rótulos dos lados de cada mudança do `diff_json` (DS-02, decisão do usuário):
+  - SINGLE: “BEFORE” e “AFTER”, mesma terminologia do restante da UI e do contrato.
+  - DUAL: manter “before” e “after” como vêm do backend, com uma nota neutra uma vez por seção de resultados: “Em DUAL, before/after são os lados informados pelo backend; a correspondência com as bases A e B ainda não foi confirmada.” Não rotular como A/B.
+- Estado vazio para lista nula/vazia de diffs.
+
+**Não exibir até o backend expor esses dados:** status HTTP por snapshot, bodies completos de cada base/momento, hash bruto, latência/bytes absolutos por base. Não usar `passed` para inferir status HTTP ou resultado de negócio.
+
+### 3.6 Login — somente no Figma (fora do MVP, não implementar)
+
+**Decisão (DS-02, 2026-10-16):** o login não é implementado na SPA, nem como tela visual. Existe apenas como conceito no Figma para discussão de produto. O conteúdo abaixo descreve esse conceito e não é requisito de implementação.
+
+**Objetivo visual:** prever uma entrada do produto para discussão de produto/stakeholders, sem tratar autenticação como parte implementável do backend atual.
+
+**Conteúdo proposto:** marca/nome Shadow API, título “Entrar”, campo de e-mail, campo de senha, controle para mostrar/ocultar senha e botão principal. Mensagens de erro e estado de submissão podem ser desenhados como estados do protótipo, mas não conectados a serviço.
+
+**Limite técnico:** não há endpoint de login, usuário, sessão, recuperação de senha, cadastro ou autorização no contrato. Não chamar uma rota presumida, não armazenar credenciais e não proteger rotas com autenticação simulada. Até decisão e contrato próprios, o conceito fica só no Figma e o fluxo implementado começa em `/suites`.
+
+### 3.7 Página 404 do frontend — `*`
+
+**Objetivo:** orientar quando a URL cliente não corresponde a uma tela conhecida.
+
+**Conteúdo:** título curto (“Página não encontrada”), explicação sem detalhes internos e ação principal “Ir para suites” apontando para `/suites`. Uma ação secundária “Voltar” pode usar o histórico do navegador; se não houver destino útil, a página ainda deve oferecer saída.
+
+**Comportamento:**
+
+- Configurar como rota fallback do roteador frontend; não criar chamada para endpoint `/404`.
+- Para `GET /suites/{id}` ou `GET /runs/{id}` que responda `404`, apresentar estado de recurso não encontrado no contexto da tela (com retorno para suites). Pode compartilhar o visual, mas deve preservar a causa e não tratar a URL como rota cliente desconhecida.
+- Para `404` ao submeter uma ação, manter formulário/contexto e mostrar erro recuperável apropriado; não redirecionar cegamente para o fallback.
+- Não incluir status HTTP, stack trace, URL interna ou payload bruto na mensagem de usuário.
+
+**Critério de aceite:** rota cliente desconhecida renderiza o fallback e oferece navegação para `/suites`; suite/run inexistente é explicada como recurso ausente, sem crash ou perda de saída.
+
+## 4. Regras transversais para integração
+
+- Normalizar listas `null` para `[]` no limite da camada de serviço.
+- Não tentar parsear body de resposta `204 No Content`.
+- Tolerar erros JSON `{ "error", "timestamp" }` e respostas não JSON em 404/405 e outros erros.
+- Apresentar erro de rede/HTTP sem fallback que pareça sucesso; preservar formulário para correção/reenvio.
+- Diferenciar loading inicial, submissão, estado vazio, estado de espera e erro recuperável.
+- Não expor credenciais/sensíveis em logs nem em mensagens de erro.
+- Datas no wire format são ISO-8601; formatar para locale na UI sem alterar valor enviado ao backend.
+
+## 5. O que não está especificado — não bloquear o começo do frontend
+
+Itens abaixo devem ser isolados para não exigir uma implementação inventada:
+
+1. **Autenticação:** sem rotas/contrato; login é conceito apenas no Figma, sem rota `/login` na SPA; não integrar nem impor login no MVP.
+2. **Persistência/descoberta de histórico:** sem listagem de runs. A tela de resultado é acessada pela run recém-retornada ou por ID conhecido/URL direta.
+3. **Valores absolutos de snapshots/status HTTP:** backend precisa expor uma rota/DTO de snapshots se produto precisar exibi-los.
+4. **Intervenção SINGLE:** a API não executa nem verifica a ação externa; a UI apenas orienta e oferece continuação explícita.
+5. **Extractors:** editar/executar de ponta a ponta só depois que execução estiver implementada no backend.
+6. **Edição de suite:** renomear suite não tem operação documentada.
+
+## 6. Critérios mínimos de aceite do primeiro corte
+
+- Um usuário consegue listar/criar suite, abrir detalhes e adicionar/editar/remover steps com os payloads completos corretos.
+- A ordem exibida e enviada corresponde a `position` crescente; todas as operações com body enviam JSON.
+- DUAL envia os dois endpoints-base e navega para a run retornada; SINGLE exibe `WAITING_USER` e só continua após ação explícita.
+- A tela de resultado apresenta somente campos acessíveis pelas rotas atuais e associa diffs a steps sem quebrar quando o step não for encontrado.
+- Rotas cliente desconhecidas (incluindo `/login`) exibem 404 com saída para suites; login permanece só no Figma e não bloqueia o MVP.
+- Listas nulas, `204`, erros JSON e erros não JSON não causam tela de sucesso falsa nem crash de parse.
+- Estados de loading, vazio, erro, not-found e `WAITING_USER` são visíveis e recuperáveis conforme o fluxo.
