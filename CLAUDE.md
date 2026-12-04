@@ -46,13 +46,14 @@ Docker/Compose (build, `up`, `down`, rebuild, restart) é **sempre da Infra**. N
 
 ## Decisões vigentes (resumo; detalhes no project-log)
 
-- Stack: React Router, Tailwind v4 com componentes próprios, `fetch` + hooks próprios. Sem dependência nova sem decisão do usuário.
-- Sem login, sem histórico de runs (não há `GET /runs`). `passed` compara bodies, não status HTTP nem sucesso de negócio.
-- Deltas: B − A em DUAL; AFTER − BEFORE em SINGLE. `before`/`after` do DUAL não são mapeados a A/B (pendente de contrato).
+- Stack: React Router, `flyer-react` (pasta irmã `../flyer-stylesheet/react`, instalada como cópia via `.npmrc` `install-links=true`) com componentes próprios nas classes do flyer, `fetch` + hooks próprios. Sem Tailwind. Spec visual: `context/design/flyer-visual-spec.md`. Sem dependência nova sem decisão do usuário.
+- Sem login, sem histórico de runs (não há `GET /runs`). `passed` compara status e body (com o PR #6 do backend; headers não reprovam), não sucesso de negócio.
+- Deltas: B − A em DUAL; AFTER − BEFORE em SINGLE. `before` = A e `after` = B em DUAL; BEFORE/AFTER em SINGLE (confirmado no PR #6). Resultados mostram as duas respostas lado a lado (DS-07/FE-15).
 - SINGLE exige continuação explícita pelo usuário; Run RUNNING só atualiza por botão manual, sem polling.
 - Extractors são apenas persistidos. Listas `null` viram `[]`; 204 sem parse; erros podem não ser JSON.
 - CORS da API local `http://localhost:8080`: tratado pelo Backend, na sessão daquele repositório (decisão do usuário, 2026-10-16); sem proxy no nginx e sem mudança no front. Testes do front usam mock local em loopback, nunca a API real.
-- App via Compose: `docker compose --env-file .env.example up --build -d` → `http://localhost:4173`; `VITE_API_BASE_URL` em build-time.
+- App via Compose: `docker compose --env-file .env.example up --build -d` → `http://localhost:4173`; `VITE_API_BASE_URL` em build-time. O build exige o `flyer-stylesheet` na pasta irmã (ou `FLYER_STYLESHEET_DIR`). O catálogo do flyer (`tools/serve.mjs`) também usa a 4173 por padrão: rode-o em outra porta.
+- Commits: não commitar nem dar push sem pedido explícito; o usuário valida no working tree antes.
 
 ## Convenções técnicas
 

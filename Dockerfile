@@ -1,8 +1,24 @@
+# syntax=docker/dockerfile:1.7
+FROM node:22-alpine AS flyer-react-build
+
+WORKDIR /flyer-stylesheet/react
+
+COPY --from=flyer-stylesheet react/package.json react/package-lock.json ./
+RUN npm ci
+
+COPY --from=flyer-stylesheet flyer /flyer-stylesheet/flyer
+COPY --from=flyer-stylesheet react/tsconfig.json react/tsconfig.build.json react/vite.config.ts ./
+COPY --from=flyer-stylesheet react/src ./src
+RUN npm run build
+
 FROM node:22-alpine AS build
 
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY --from=flyer-react-build /flyer-stylesheet/react/package.json /flyer-stylesheet/react/package.json
+COPY --from=flyer-react-build /flyer-stylesheet/react/dist /flyer-stylesheet/react/dist
+
+COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 
 COPY . .

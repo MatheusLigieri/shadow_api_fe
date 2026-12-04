@@ -1,3 +1,4 @@
+import { Check } from "flyer-react";
 import type { RunMode } from "../api";
 
 interface ModeSelectorProps {
@@ -22,31 +23,27 @@ const OPTIONS: { value: RunMode; label: string; description: string }[] = [
 
 export function ModeSelector({ value, disabled, onChange }: ModeSelectorProps) {
   return (
-    <fieldset className="grid gap-3" disabled={disabled}>
-      <legend className="mb-2 text-sm font-medium text-slate-200">Modo</legend>
-      <div className="grid gap-3 sm:grid-cols-2">
+    <fieldset className="fieldset" disabled={disabled}>
+      <legend>Modo</legend>
+      <div className="mode-options">
         {OPTIONS.map((option) => (
-          <label
-            className={`flex cursor-pointer gap-3 rounded-xl border p-4 text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cyan-200 ${
-              value === option.value
-                ? "border-cyan-200/50 bg-cyan-200/8"
-                : "border-white/10 bg-slate-950/40"
-            }`}
+          <Check
+            checked={value === option.value}
+            className="mode-option"
             key={option.value}
-          >
-            <input
-              checked={value === option.value}
-              className="mt-1 accent-cyan-300"
-              name="run-mode"
-              onChange={() => onChange(option.value)}
-              type="radio"
-              value={option.value}
-            />
-            <span className="grid gap-1">
-              <span className="font-semibold text-slate-100">{option.label}</span>
-              <span className="text-slate-400">{option.description}</span>
-            </span>
-          </label>
+            label={
+              <span className="mode-option__text">
+                <span className="mode-option__name">{option.label}</span>
+                <span className="mode-option__description">
+                  {option.description}
+                </span>
+              </span>
+            }
+            name="run-mode"
+            onChange={() => onChange(option.value)}
+            type="radio"
+            value={option.value}
+          />
         ))}
       </div>
     </fieldset>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Cluster } from "flyer-react";
 import { createSuite, listSuites } from "../api";
 import { Button } from "../components/Button";
 import { Message } from "../components/Message";
@@ -9,14 +10,25 @@ import { TextField } from "../components/TextField";
 import { useRequest } from "../hooks/useRequest";
 import { useSubmit } from "../hooks/useSubmit";
 
-const surfaceClassName =
-  "rounded-2xl border border-white/8 bg-slate-900/70 p-5 shadow-2xl shadow-black/10 sm:p-8";
+function readSuiteNotice(state: unknown): string | null {
+  if (
+    typeof state === "object" &&
+    state !== null &&
+    "suiteNotice" in state &&
+    typeof state.suiteNotice === "string"
+  ) {
+    return state.suiteNotice;
+  }
+  return null;
+}
 
 const INVALID_CREATE_RESPONSE =
   "O serviço retornou uma resposta inesperada ao criar a suite. Tente novamente.";
 
 export function SuitesPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [suiteNotice] = useState(() => readSuiteNotice(location.state));
   const suites = useRequest((signal) => listSuites({ signal }));
   const [formOpen, setFormOpen] = useState(false);
   const [name, setName] = useState("");
@@ -26,6 +38,13 @@ export function SuitesPage() {
   const create = useSubmit((trimmedName: string, signal: AbortSignal) =>
     createSuite(trimmedName, { signal }),
   );
+
+  // Limpa o aviso do histórico para ele não voltar ao recarregar a página.
+  useEffect(() => {
+    if (readSuiteNotice(location.state)) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
 
   useEffect(() => {
     if (formOpen) {
@@ -76,13 +95,12 @@ export function SuitesPage() {
     <>
       <PageHeader
         description="Cada suite reúne chamadas relacionadas para comparar o comportamento de uma API."
-        eyebrow="Workspace"
         title="Suites"
       />
 
       {formOpen && (
-        <section aria-label="Nova suite" className={`${surfaceClassName} mb-6`}>
-          <form className="grid gap-4" noValidate onSubmit={handleSubmit}>
+        <section aria-label="Nova suite" className="surface">
+          <form className="stack" noValidate onSubmit={handleSubmit}>
             <TextField
               autoComplete="off"
               error={validationError}
@@ -98,7 +116,7 @@ export function SuitesPage() {
             {createErrorMessage && (
               <Message tone="error">{createErrorMessage}</Message>
             )}
-            <div className="flex flex-wrap gap-3">
+            <Cluster>
               <Button disabled={create.pending} type="submit">
                 {create.pending ? "Criando..." : "Criar suite"}
               </Button>
@@ -110,14 +128,14 @@ export function SuitesPage() {
               >
                 Cancelar
               </Button>
-            </div>
+            </Cluster>
           </form>
         </section>
       )}
 
-      <section aria-label="Lista de suites" className={surfaceClassName}>
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-white">Suas suites</h2>
+      <section aria-label="Lista de suites" className="surface">
+        <div className="surface__head">
+          <h2>Suas suites</h2>
           {!formOpen && (
             <Button onClick={() => setFormOpen(true)} type="button">
               Nova suite
@@ -125,52 +143,46 @@ export function SuitesPage() {
           )}
         </div>
 
+        {suiteNotice && <Message live>{suiteNotice}</Message>}
+
         {suites.status === "loading" && (
           <SkeletonList label="Carregando suites..." />
         )}
 
         {suites.status === "error" && (
-          <div className="grid justify-items-start gap-4">
-            <Message tone="error">
-              {suites.error?.message ?? "Não foi possível carregar as suites."}
-            </Message>
-            <Button onClick={suites.reload} type="button" variant="secondary">
-              Tentar novamente
-            </Button>
-          </div>
+          <Message
+            action={
+              <Button onClick={suites.reload} type="button" variant="secondary">
+                Tentar novamente
+              </Button>
+            }
+            tone="error"
+          >
+            {suites.error?.message ?? "Não foi possível carregar as suites."}
+          </Message>
         )}
 
         {suites.status === "success" && items.length === 0 && (
-          <div className="grid justify-items-start gap-4">
-            <Message>Ainda não há suites. Crie a primeira para começar.</Message>
-            {!formOpen && (
-              <Button onClick={() => setFormOpen(true)} type="button">
-                Nova suite
-              </Button>
-            )}
-          </div>
+          <Message>
+            Ainda não há suites. Use “Nova suite” para criar a primeira.
+          </Message>
         )}
 
         {suites.status === "success" && items.length > 0 && (
-          <ul className="grid gap-3">
+          <ol className="item-list">
             {items.map((suite) => (
-              <li
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/8 bg-slate-950/40 px-4 py-3"
-                key={suite.id}
-              >
-                <span className="min-w-0 flex-1 font-medium text-slate-100 [overflow-wrap:anywhere]">
-                  {suite.name}
-                </span>
+              <li className="item-box suite-row" key={suite.id}>
+                <h3 className="suite-row__name">{suite.name}</h3>
                 <Link
                   aria-label={`Abrir suite ${suite.name}`}
-                  className="inline-flex min-h-11 items-center rounded-md px-2 text-sm font-semibold text-cyan-200 hover:text-cyan-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
+                  className="link-btn"
                   to={`/suites/${encodeURIComponent(suite.id)}`}
                 >
                   Abrir
                 </Link>
               </li>
             ))}
-          </ul>
+          </ol>
         )}
       </section>
     </>

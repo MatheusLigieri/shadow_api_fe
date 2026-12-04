@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
+  ApiRequestError,
   deleteStep,
+  deleteSuite,
   getSuite,
   listSteps,
   updateStep,
   type Step,
 } from "../api";
+import { Cluster } from "flyer-react";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Message } from "../components/Message";
@@ -17,16 +20,17 @@ import { useSubmit } from "../hooks/useSubmit";
 import { StepForm } from "./suite-details/StepForm";
 import { sortSteps, stepToInput } from "./suite-details/stepFormModel";
 
-const surfaceClassName =
-  "rounded-2xl border border-white/8 bg-slate-900/70 p-5 shadow-2xl shadow-black/10 sm:p-8";
-
 type FormState =
   | { mode: "closed" }
   | { mode: "new" }
   | { mode: "edit"; step: Step };
 
+const SUITE_CONFLICT_MESSAGE =
+  "Esta suite tem uma run em andamento. Aguarde a run terminar e tente de novo. Nada foi excluído.";
+
 export function SuiteDetailsPage() {
   const { suiteId = "" } = useParams();
+  const navigate = useNavigate();
   const suite = useRequest((signal) => getSuite(suiteId, { signal }), [suiteId]);
   const stepsRequest = useRequest(
     (signal) => listSteps(suiteId, { signal }),
@@ -42,6 +46,19 @@ export function SuiteDetailsPage() {
     await deleteStep(id, { signal });
     return true;
   });
+  const [confirmingSuiteDelete, setConfirmingSuiteDelete] = useState(false);
+  // 404 significa que a suite já não existe: tratado como exclusão concluída.
+  const removeSuite = useSubmit(async (id: string, signal: AbortSignal) => {
+    try {
+      await deleteSuite(id, { signal });
+      return "deleted" as const;
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.isNotFound) {
+        return "missing" as const;
+      }
+      throw error;
+    }
+  });
 
   useEffect(() => {
     if (stepsRequest.status === "success") {
@@ -53,6 +70,7 @@ export function SuiteDetailsPage() {
     setForm({ mode: "closed" });
     setRemoving(null);
     setListError(null);
+    setConfirmingSuiteDelete(false);
   }, [suiteId]);
 
   const sorted = sortSteps(steps);
@@ -80,6 +98,19 @@ export function SuiteDetailsPage() {
       setRemoving(null);
       setListError(null);
     }
+  }
+
+  async function handleConfirmSuiteDelete() {
+    const name = suite.data?.name ?? "";
+    const result = await removeSuite.submit(suiteId);
+    if (!result) {
+      return;
+    }
+    const suiteNotice =
+      result === "deleted"
+        ? `Suite “${name}” excluída.`
+        : "A suite já tinha sido excluída.";
+    navigate("/suites", { replace: true, state: { suiteNotice } });
   }
 
   async function move(index: number, direction: -1 | 1) {
@@ -130,13 +161,9 @@ export function SuiteDetailsPage() {
   if (suite.status === "loading") {
     return (
       <>
-        <PageHeader
-          description="Carregando os dados da suite."
-          eyebrow="Suite"
-          title="Suite"
-        />
-        <section className={surfaceClassName}>
-          <SkeletonList label="Carregando suite..." />
+        <PageHeader description="Carregando os dados da suite." title="Suite" />
+        <section className="surface">
+          <SkeletonList label="Carregando suite..." rows={2} />
         </section>
       </>
     );
@@ -152,25 +179,26 @@ export function SuiteDetailsPage() {
               ? "Não encontramos uma suite com este identificador."
               : "Não foi possível carregar os dados da suite."
           }
-          eyebrow="Suite"
           title={notFound ? "Suite não encontrada" : "Erro ao carregar suite"}
         />
-        <section className={`${surfaceClassName} grid justify-items-start gap-4`}>
+        <section className="surface">
           {!notFound && (
-            <Message tone="error">
+            <Message
+              action={
+                <Button onClick={suite.reload} type="button" variant="secondary">
+                  Tentar novamente
+                </Button>
+              }
+              tone="error"
+            >
               {suite.error?.message ?? "Não foi possível carregar a suite."}
             </Message>
           )}
-          <div className="flex flex-wrap gap-3">
-            {!notFound && (
-              <Button onClick={suite.reload} type="button">
-                Tentar novamente
-              </Button>
-            )}
+          <Cluster className="surface__foot">
             <Button to="/suites" variant="secondary">
               Voltar para suites
             </Button>
-          </div>
+          </Cluster>
         </section>
       </>
     );
@@ -180,14 +208,13 @@ export function SuiteDetailsPage() {
     <>
       <PageHeader
         description="Revise as chamadas em ordem e prepare a suite para execução."
-        eyebrow="Suite"
         title={suite.data?.name ?? "Suite"}
       />
 
-      <section aria-label="Steps da suite" className={surfaceClassName}>
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-white">Steps</h2>
-          <div className="flex flex-wrap gap-3">
+      <section aria-label="Steps da suite" className="surface">
+        <div className="surface__head">
+          <h2>Steps</h2>
+          <Cluster>
             <Button
               to={`/runs/new?suiteId=${encodeURIComponent(suiteId)}`}
               variant="secondary"
@@ -199,7 +226,7 @@ export function SuiteDetailsPage() {
                 Adicionar step
               </Button>
             )}
-          </div>
+          </Cluster>
         </div>
 
         {stepsRequest.status === "loading" && (
@@ -207,23 +234,25 @@ export function SuiteDetailsPage() {
         )}
 
         {stepsRequest.status === "error" && (
-          <div className="grid justify-items-start gap-4">
-            <Message tone="error">
-              {stepsRequest.error?.message ??
-                "Não foi possível carregar os steps."}
-            </Message>
-            <Button
-              onClick={stepsRequest.reload}
-              type="button"
-              variant="secondary"
-            >
-              Tentar novamente
-            </Button>
-          </div>
+          <Message
+            action={
+              <Button
+                onClick={stepsRequest.reload}
+                type="button"
+                variant="secondary"
+              >
+                Tentar novamente
+              </Button>
+            }
+            tone="error"
+          >
+            {stepsRequest.error?.message ??
+              "Não foi possível carregar os steps."}
+          </Message>
         )}
 
         {stepsRequest.status === "success" && (
-          <div className="grid gap-4">
+          <div className="stack">
             {listError && <Message tone="error">{listError}</Message>}
 
             {form.mode !== "closed" && (
@@ -238,31 +267,29 @@ export function SuiteDetailsPage() {
             )}
 
             {sorted.length === 0 ? (
-              <Message>Esta suite ainda não tem steps. Adicione o primeiro.</Message>
+              <Message>
+                Esta suite ainda não tem steps. Use “Adicionar step” para criar o
+                primeiro.
+              </Message>
             ) : (
-              <ol className="grid gap-3">
+              <ol className="item-list">
                 {sorted.map((step, index) => {
                   const name = `${step.method} ${step.path}`;
                   return (
-                    <li
-                      className="flex flex-wrap items-center gap-3 rounded-xl border border-white/8 bg-slate-950/40 px-4 py-3"
-                      key={step.id}
-                    >
-                      <span className="w-8 text-sm text-slate-400" title="Posição">
-                        {step.position}
+                    <li className="item-box step-row" key={step.id}>
+                      <span className="step-row__position">
+                        Posição {step.position}
                       </span>
-                      <span className="w-20 text-sm font-semibold text-cyan-200">
-                        {step.method}
-                      </span>
-                      <span className="min-w-0 flex-1 break-all font-mono text-sm text-slate-100">
-                        {step.path}
-                      </span>
-                      <div className="flex flex-wrap gap-2">
+                      <h3 className="step-row__title">
+                        <span className="method">{step.method}</span>
+                        <span className="mono break-any">{step.path}</span>
+                      </h3>
+                      <Cluster className="step-row__actions">
                         <Button
                           aria-label={`Subir step ${name}`}
-                          className="px-3"
                           disabled={index === 0 || reorderBusy}
                           onClick={() => move(index, -1)}
+                          size="sm"
                           type="button"
                           variant="secondary"
                         >
@@ -270,9 +297,9 @@ export function SuiteDetailsPage() {
                         </Button>
                         <Button
                           aria-label={`Descer step ${name}`}
-                          className="px-3"
                           disabled={index === sorted.length - 1 || reorderBusy}
                           onClick={() => move(index, 1)}
+                          size="sm"
                           type="button"
                           variant="secondary"
                         >
@@ -280,8 +307,8 @@ export function SuiteDetailsPage() {
                         </Button>
                         <Button
                           aria-label={`Editar step ${name}`}
-                          className="px-3"
                           onClick={() => setForm({ mode: "edit", step })}
+                          size="sm"
                           type="button"
                           variant="secondary"
                         >
@@ -289,17 +316,17 @@ export function SuiteDetailsPage() {
                         </Button>
                         <Button
                           aria-label={`Remover step ${name}`}
-                          className="px-3"
                           onClick={() => {
                             remove.clearError();
                             setRemoving(step);
                           }}
+                          size="sm"
                           type="button"
                           variant="secondary"
                         >
                           Remover
                         </Button>
-                      </div>
+                      </Cluster>
                     </li>
                   );
                 })}
@@ -308,6 +335,53 @@ export function SuiteDetailsPage() {
           </div>
         )}
       </section>
+
+      <section aria-labelledby="delete-suite-title" className="surface">
+        <div className="surface__head">
+          <h2 id="delete-suite-title">Excluir suite</h2>
+        </div>
+        <p>
+          Apaga a suite com os steps, as runs e os resultados. Não tem desfazer.
+        </p>
+        <Button
+          onClick={() => {
+            removeSuite.clearError();
+            setConfirmingSuiteDelete(true);
+          }}
+          type="button"
+          variant="secondary"
+        >
+          Excluir suite
+        </Button>
+      </section>
+
+      {confirmingSuiteDelete && (
+        <ConfirmDialog
+          confirmLabel="Excluir suite"
+          error={
+            removeSuite.error?.kind === "http" &&
+            removeSuite.error.status === 409
+              ? SUITE_CONFLICT_MESSAGE
+              : removeSuite.error?.message
+          }
+          onCancel={() => setConfirmingSuiteDelete(false)}
+          onConfirm={handleConfirmSuiteDelete}
+          pending={removeSuite.pending}
+          pendingLabel="Excluindo..."
+          title="Excluir suite?"
+        >
+          <p>
+            <strong className="break-any">{suite.data?.name}</strong>
+            {stepsRequest.status === "success" &&
+              ` (${steps.length} ${steps.length === 1 ? "step" : "steps"})`}
+          </p>
+          <p>
+            Os steps, as runs (inclusive as aguardando continuação) e os
+            resultados desta suite também serão excluídos. Esta ação não tem
+            desfazer.
+          </p>
+        </ConfirmDialog>
+      )}
 
       {removing && (
         <ConfirmDialog
@@ -319,8 +393,8 @@ export function SuiteDetailsPage() {
           title="Remover step?"
         >
           <p>
-            <span className="font-semibold text-cyan-200">{removing.method}</span>{" "}
-            <span className="break-all font-mono">{removing.path}</span> (posição{" "}
+            <span className="method">{removing.method}</span>{" "}
+            <span className="mono break-any">{removing.path}</span> (posição{" "}
             {removing.position})
           </p>
           <p>Esta ação não tem desfazer.</p>

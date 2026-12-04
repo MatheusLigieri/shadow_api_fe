@@ -93,9 +93,112 @@ O Owner deve levá-las ao backlog. Nenhuma altera o contrato nem exige dependên
 
 FE-P1 a FE-P5 e FE-P8 já têm decisão ou não exigem decisão de UX. FE-P6, FE-P7, FE-P9 e FE-P10 dependem das dúvidas abaixo.
 
+**Atualização DS-03 (2026-11-16):** estas tarefas foram absorvidas pela migração para o estilo flyer. FE-P5 e FE-P8 mudaram de solução e FE-P6 deixou de existir; ver a seção “Reavaliação DS-03” ao final. A DS-04 (mesmo dia) devolveu o layout antigo e manteve essas soluções; ver “Reavaliação DS-04”.
+
 ## Dúvidas para o usuário (com recomendação)
 
 - **D1 — Duplicidade de “Nova suite”:** recomendo manter só o botão do cabeçalho da seção (ação principal da spec §3.1) e deixar no estado vazio apenas o texto “Ainda não há suites. Use “Nova suite” para criar a primeira.”. Alternativa: manter só o botão do estado vazio quando a lista estiver vazia.
 - **D2 — Eyebrow do 404:** recomendo retirar o eyebrow. Alternativa: um texto neutro, como “Navegação”.
 - **D3 — Rótulo dos cards durante o carregamento dos steps:** recomendo mostrar “Carregando step…” no título do card até `listSteps` responder, e só então cair no fallback com o ID se não houver correspondência.
 - **D4 — Texto do resumo:** recomendo “3 entradas · 2 com body igual · 1 com body diferente”.
+
+## Reavaliação DS-03 — migração para o estilo flyer
+
+**Data:** 2026-11-16. A FE-10 foi absorvida pela migração visual para o flyer (decisão do usuário). A especificação visual está em [flyer-visual-spec.md](./flyer-visual-spec.md). As dúvidas D1, D3 e D4 acima foram decididas pelo usuário conforme recomendado. D2 foi cancelada, porque nenhuma tela tem eyebrow no novo estilo.
+
+### Situação dos achados da DS-02
+
+| ID | Situação no estilo flyer | Como fica |
+|---|---|---|
+| DS02-01 | Continua (já resolvido) | Título “Página não encontrada” |
+| DS02-02 | Continua (já resolvido) | Sem rota `/login` |
+| DS02-03 | Continua; decidido (D1) | “Nova suite” só no hero; vazio só com texto |
+| DS02-04 | Continua, com outra solução | “Posição N” como texto visível (etiquetas numeradas são proibidas no flyer) |
+| DS02-05 | Continua, com outra solução | Contorno laser de 2 px, texto ink, sem preenchimento (o laser nunca é fundo) |
+| DS02-06 | Continua | h1 em cartaz no hero, tarja de estado, ID mono e “Copiar ID” |
+| DS02-07 | Continua | “Voltar para a suite” nas ações do hero |
+| DS02-08 | Continua | Aviso ink “Estado não previsto”, sem ação |
+| DS02-09 | Continua | BEFORE/AFTER no SINGLE; before/after no DUAL, sem `uppercase` |
+| DS02-10 | Continua; decidido (D3) | “Carregando step…” no título do bloco |
+| DS02-11 | Continua; decidido (D4) | Resumo em três números com textos concordantes |
+| DS02-12 | **Cai** | Não há eyebrow em nenhuma tela; D2 cancelada |
+| DS02-13 | Continua apenas informativo | “Voltar” opcional no 404 |
+
+### Novos achados (leitura do código em 2026-11-16)
+
+| ID | Tela | Observado | Esperado | Sev. | Tipo |
+|---|---|---|---|---|---|
+| DS03-N1 | Run (metadados e diffs) | Rótulos com `uppercase tracking-wide`; no DUAL, “before/after” aparecem como BEFORE/AFTER, iguais ao SINGLE | Caixa normal, sem transformação; termos exatamente como na spec §3.5 | média | terminologia |
+| DS03-N2 | Nova run | O aviso de execução real é região viva (`role="status"`) e muda a cada tecla nas bases | Aviso estático, sem papel ARIA | média | a11y |
+| DS03-N3 | Run (diffs) | Áreas roláveis (`max-height` + `overflow: auto`) não recebem foco pelo teclado | `tabindex="0"`, `role="region"`, `aria-label` e foco visível | média | a11y |
+| DS03-N4 | Layout | Sem skip link e sem `id` no `main` | `SkipLink` para `#conteudo` | baixa | a11y |
+| DS03-N5 | Listas (flyer) | O `Tracklist` do flyer usa h4, o que pula o nível h3 sob um h2 | Compor com h3 | baixa | a11y |
+| DS03-N6 | Formulários (flyer) | `--color-rule-strong` (#4a4a86), a borda dos campos, fica em cerca de 2,4:1, abaixo de 3:1 (WCAG 1.4.11) | Override no app para `#6b6bb0` (cerca de 4,0:1 sobre `paper`) | média | contraste |
+| DS03-N7 | Layout (flyer) | `Topbar`, `TopbarLink` e `Button href` do flyer-react renderizam `<a>` puro, o que recarrega a SPA | Classes do flyer em `Link`/`NavLink` | média | navegação |
+
+Todos os achados são tratados na migração (FE da migração para o flyer). Nenhum altera o contrato.
+
+## Reavaliação DS-04 — retorno ao layout de trabalho
+
+**Data:** 2026-11-16. Decisão do usuário: a SPA volta ao layout pré-migração (commit `1b17cf5`, lido a partir da cópia extraída pelo Owner) e mantém a identidade e os componentes do flyer. A spec visual foi revista em [flyer-visual-spec.md](./flyer-visual-spec.md) (seções 1 a 12); a implementação é a FE-12, do Front-End.
+
+### O que sai e o que entra
+
+| Sai (DS-03) | Entra (DS-04, do layout antigo com tokens do flyer) |
+|---|---|
+| Topbar com marca centrada em duas linhas, fixa no desktop | Cabeçalho não fixo com borda `--color-rule`: quadrado "S" accent + "Shadow API"/"Comparação de respostas" à esquerda; "Suites" (`topbar__link`) à direita |
+| `.wrap` 1360px, gutter 64px | Contêiner de 72rem, padding 20/32px; `main` com 40/56px vertical |
+| Hero curto com lasers; títulos em cartaz e display | Cabeçalho de página: h1 display peso 300, `--text-3xl`/`--text-2xl`, descrição muted até ~42rem |
+| Faixa animada em `/suites` | Nada |
+| Seções de 56/48/32px com fio | Cartões `.surface` (`paper-2`, fio, `--radius-card`, padding 20/32px) com h2 `--text-xl`; itens em caixas |
+| "Nova suite" `btn--accent` no hero | "Nova suite" `btn` no cabeçalho da seção "Suas suites" |
+| "Executar suite" no hero | "Executar suite" e "Adicionar step" no cabeçalho da seção "Steps" |
+| Tarja, ID e saídas da run nas ações do hero | Tarja + ID na meta do cabeçalho; saídas no rodapé do cartão; resultados no mesmo cartão |
+| `Stats` com três números grandes | Resumo em uma linha de texto (D4) |
+| "Tentar novamente" ao lado do aviso | "Tentar novamente" dentro do `Notice` |
+| Modo em lista de rádios `.check` | Dois cartões de rádio lado a lado acima de 40rem (selecionado: borda `--color-accent-soft`, fundo `--color-paper-3`) |
+| Hero do 404 | Cartão com h1, descrição e "Ir para suites" |
+
+### Decisões anteriores
+
+- **Continuam:** DS-02 D1 (vazio só com texto, ação única), D3 ("Carregando step…"), D4 (concordância); DS02-01/02/04/05/06/07/08/09/12; DS-03 D-01 (destrutivo com contorno laser), D-02 (diálogo), D-07 (tarjas), D-08 (avisos), D-11 (sem eyebrow), D-12 (diffs abertos), D-13 (linhas de step, agora em caixas), D-14 (skeleton, agora em caixas); regras de peso, caixa e mono; override `--color-rule-strong: #6b6bb0`; DS03-N1 a N7.
+- **Caem:** D-03/D-06 (faixa e seus textos), D-04 (cartaz/display), hero curto em todas as telas, `btn--accent`, densidades de 56/48/32px, `Stats` em `--text-3xl`, itens de checklist sobre faixa, lasers, hero e primeira dobra. D-10 (nada à direita na topbar) é substituído pelo cabeçalho antigo, com "Suites" à direita.
+
+### Desvios da FE-11 aceitos
+
+| Desvio | Situação |
+|---|---|
+| Marca com `Link` em vez de `NavLink` | Aceito: evita `aria-current` duplicado com "Suites" (spec §3) |
+| `dl` no resumo da suite na nova run | Aceito (spec §5.3) |
+| "ID informado" omitido nos estados sem run | Aceito: a spec funcional dizia "pode" (spec §5.4; frontend-screen-spec §3.4) |
+| "Step xxxxxxxx…" em mono no fallback | Aceito: é identificador (spec §1 regra 4, §5.4) |
+
+### Pendência da FE-11 tratada
+
+O "Continuar e comparar AFTER" ficava a cerca de 1226px em 360px. Nova meta: até cerca de 960px, medido sem a Archivo. Se o layout compacto não bastar, os pares Modo/Estado e Base A/Base B do `dl` ficam em duas colunas até 40rem, mantendo a ordem (spec §5.4).
+
+## Reavaliação DS-07 — redesenho dos resultados (2026-12-02)
+
+**Motivo:** o usuário achou a área de resultados confusa: os cards eram iguais e não diziam qual step era qual, as mudanças vinham em ordens diferentes em cada card, os lados apareciam como before/after e havia a nota de correspondência com A/B não confirmada. O contrato novo de `GET /runs/{id}/diffs` (`feat/compare-status-headers`, f9a657b) passou a trazer `comparison`, `header_changes` e as duas respostas comparadas, e confirmou before = A e after = B no DUAL. A especificação nova está em [frontend-screen-spec.md](./frontend-screen-spec.md) §3.5, [screen-states.md](./screen-states.md) §4 e [flyer-visual-spec.md](./flyer-visual-spec.md) §4.2, §5.4 e §7.
+
+### Achados e decisões anteriores afetados
+
+| Item | Situação na DS-07 |
+|---|---|
+| DS02-09 (rótulos dos lados) | **Superado.** DUAL passa a "Base A"/"Base B" e SINGLE continua "BEFORE"/"AFTER", pelo `mode`. Sai a nota de correspondência não confirmada. |
+| DS03-N1 (sem `uppercase` nos rótulos) | Continua: os rótulos novos também não são transformados por CSS. |
+| DS02-11 / D4 (resumo "body igual/diferente") | **Superado.** Resumo por `passed` (status e body) e linha de detalhe por dimensão. O formato antigo fica só na degradação sem `comparison`. |
+| D-07 (tarjas de `passed`) | Textos mudam para "Status e body iguais"/"Status ou body diferente"; mesmas classes (outline/ink), sem vermelho. |
+| D-12 (todos os diffs abertos) | **Revogada em parte:** cards sem nenhuma diferença têm "Respostas" recolhido ("Mostrar respostas"). Os demais continuam abertos. |
+| Conformidades "badges Body igual/diferente" e "a tela não mostra status HTTP por base nem bodies por lado" (seção acima) | **Superadas** pelo contrato novo: a regra passa a ser exibir o que o diff traz, exceto `body_hash`. |
+| Regra "não expor dados sensíveis" | Exceção registrada: headers e bodies das respostas comparadas aparecem como vieram (decisão D8 do usuário). |
+| Pendência da DS-04 (`diff_json` vazio aparece como "JSON inválido") | **Resolvida na spec:** `""`, `"[]"` ou nulo = sem mudanças de body. |
+| Tabela da §4.3 do flyer-visual-spec quebrada pelo parágrafo da DS-05 | **Corrigida** na DS-07. |
+
+### Limitações conhecidas
+
+- `null` nas mudanças de body não distingue valor nulo de chave ausente (contrato); a UI só avisa com uma nota.
+- O destaque de linhas depende de o front resolver o `path`; paths não resolvidos ficam só na lista "O que mudou".
+- A comparação com o Figma continua pendente (sem acesso de edição).
+- Ordem (FE-15): o front ordena de forma estável por `position`, com os itens sem step correspondente no fim, para suportar também o backend do `main`, que não ordena os diffs.
+- Limitações aceitas da FE-15: sem `comparison`, o indicador Status fica "sem dados" mesmo com os dois `status_code` presentes; o foco do link do índice cai no h3 cerca de 129 px abaixo do topo (`scroll-padding-top` do flyer + `scroll-margin-top`).

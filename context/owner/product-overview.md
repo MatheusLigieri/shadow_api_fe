@@ -89,7 +89,7 @@ O produto deve explicar claramente a pausa; o contrato não define qual interven
 
 **Conteúdo sugerido:** modo, suite, bases, horário e estado da run; tabela/lista por step; indicação de `passed`; `summary`, `diff_json` e deltas de latência/bytes.
 
-**Semântica e disponibilidade:** `passed` compara bodies, não status HTTP. Status HTTP e snapshots são armazenados pelo backend, mas as rotas documentadas não expõem snapshots nem valores brutos por base. Mudança apenas de status pode não alterar `passed`. Deltas são B − A em DUAL e AFTER − BEFORE em SINGLE; valores negativos são válidos.
+**Semântica e disponibilidade (atualizado em 2026-12-02, PR #6 do backend):** `passed` compara status e body; diferença só de headers aparece, mas não reprova. `GET /runs/{id}/diffs` expõe as duas respostas completas (status, headers, body, latência e bytes), a comparação por parte (`comparison`) e as mudanças de headers; em DUAL, `before` = A e `after` = B. A tela de resultados mostra as duas respostas lado a lado (DS-07/FE-15). Deltas são B − A em DUAL e AFTER − BEFORE em SINGLE; valores negativos são válidos.
 
 `diff_json` é uma string contendo JSON serializado. Para corpos não JSON, a comparação é textual. O hash SHA256 é armazenado, mas não há fluxo separado de diff binário.
 
@@ -100,7 +100,7 @@ O contrato atual permite consultar uma run conhecida por ID e seus diffs, mas n�
 ## 5. Princípios para o primeiro design
 
 - Priorizar clareza de cenário: suite, base(s), modo e etapa atual sempre visíveis.
-- Separar diferenças de body dos deltas de latência/bytes; não mostrar status HTTP ou snapshots por base como se estivessem disponíveis na API atual.
+- Separar diferenças de status, headers e body dos deltas de latência/bytes; mostrar as respostas de cada lado só com o contrato que as expõe (PR #6 do backend).
 - Mostrar estados vazios, erros e espera do fluxo SINGLE com instruções acionáveis.
 - Tratar os resultados como comparação observável, sem declarar equivalência total ou sucesso de negócio.
 - Sinalizar funcionalidades apenas persistidas ou ainda não implementadas como futuras, não como controles operacionais do MVP.
@@ -118,7 +118,7 @@ O contrato atual permite consultar uma run conhecida por ID e seus diffs, mas n�
 - Integração funcional de login e recuperação de senha.
 - Histórico/listagem de runs.
 - Extração de valores entre steps.
-- Comparação semântica de status HTTP dentro de `passed`.
+- Comparação de headers dentro de `passed` (headers diferentes aparecem, mas não reprovam).
 - Diff binário dedicado e semântica completa de JSONPath/wildcards para paths ignorados.
 
 ## 8. Decisões para validação com produto

@@ -2,6 +2,8 @@ services:
   frontend:
     build:
       context: .
+      additional_contexts:
+        flyer-stylesheet: ${FLYER_STYLESHEET_DIR:-../flyer-stylesheet}
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
     ports:

@@ -22,7 +22,7 @@ Os resultados são evidências para investigação. Diferença ou igualdade de b
 |---|---|
 | Framework e build | React + TypeScript + Vite, SPA |
 | Navegação | React Router |
-| UI | Tailwind CSS e componentes próprios |
+| UI | `flyer-react` (estilo club flyer, pasta irmã `flyer-stylesheet`) e componentes próprios com as classes do flyer; sem Tailwind |
 | API/estado remoto | `fetch` e hooks próprios |
 | Testes | Vitest + Testing Library + jsdom (FE-09), sem rede; E2E adiado |
 
@@ -44,8 +44,8 @@ O comportamento obrigatório do agente Front-End, incluindo a regra de confirmar
 
 - Não existe autenticação nem gestão de usuários no contrato atual.
 - Não existe listagem/histórico de runs; a run é acessada pelo ID conhecido ou retornado ao iniciar.
-- Os resultados não expõem snapshots completos, bodies brutos por lado, status HTTP por snapshot nem latência/bytes absolutos.
-- `passed` compara bodies, não status HTTP nem sucesso de negócio.
+- Com o PR #6 do backend, os resultados expõem as duas respostas completas (status, headers, body, latência e bytes), a comparação por parte (`comparison`) e as mudanças de headers. Em DUAL, `before` = A e `after` = B.
+- `passed` compara status e body; headers diferentes não reprovam. Não indica sucesso de negócio.
 - Deltas são assinados: B − A em DUAL e AFTER − BEFORE em SINGLE.
 - SINGLE exige que a pessoa realize a intervenção externa e escolha continuar; não continuar automaticamente.
 - Extractors são persistidos, mas ainda não são executados pelo runner.

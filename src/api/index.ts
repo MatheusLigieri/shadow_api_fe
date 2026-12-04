@@ -1,7 +1,7 @@
 export { ApiRequestError, isAbortError } from "./errors";
 export type { ApiRequestErrorKind } from "./errors";
 export type { RequestOptions } from "./client";
-export { createSuite, getSuite, listSuites } from "./suites";
+export { createSuite, deleteSuite, getSuite, listSuites } from "./suites";
 export { createStep, deleteStep, listSteps, updateStep } from "./steps";
 export {
   continueSingle,

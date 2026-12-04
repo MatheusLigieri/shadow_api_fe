@@ -40,7 +40,10 @@ O agente deve tratar “não está especificado” como uma dúvida, não como p
 
 ## 4. Regras técnicas específicas do produto
 
-- Stack escolhida: React + TypeScript + Vite como SPA; React Router; Tailwind CSS com componentes próprios; `fetch` e hooks próprios.
+- Stack escolhida: React + TypeScript + Vite como SPA; React Router; `flyer-react` (classes e componentes do flyer, conforme [flyer-visual-spec.md](../design/flyer-visual-spec.md)) com componentes próprios e CSS do app em `src/styles.css`; `fetch` e hooks próprios. Tailwind foi removido (FE-11).
+- Layout compacto (FE-12): estrutura das telas pré-migração (header com marca à esquerda, contêiner de 72rem, `PageHeader` com h1 e descrição, conteúdo em cartões `.surface` com caixas de item), com a identidade e os componentes do flyer. Não usar `Hero`, `Marquee`, `Stats` nem seções espaçadas do flyer.
+- Links de rota sempre com `Link`/`NavLink` do React Router e as classes do flyer; não usar `Topbar`, `TopbarLink`, `Button href` nem `Dialog` do flyer-react.
+- O `flyer-react` é dependência local (`file:../flyer-stylesheet/react`) instalada como cópia (`.npmrc` com `install-links=true`): depois de mudar a biblioteca, rodar o build dela e reinstalar no app.
 - Não adicionar outra biblioteca, framework, serviço externo, dependência de runtime ou ferramenta de teste sem confirmar com o usuário, exceto ferramenta já existente no projeto que seja necessária e siga padrões estabelecidos.
 - Centralizar a base URL da API na configuração do cliente; valor local documentado: `http://localhost:8080`.
 - Não simular login, autorização, listagem de runs, edição de nome de suite, snapshots, status HTTP por snapshot, corpos por lado ou outras capacidades que a API não expõe.

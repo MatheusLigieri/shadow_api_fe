@@ -1,9 +1,12 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { Cluster } from "flyer-react";
 import { Button } from "./Button";
+import { Message } from "./Message";
 
 interface ConfirmDialogProps {
   title: string;
   confirmLabel: string;
+  pendingLabel?: string;
   pending?: boolean;
   error?: string;
   children: ReactNode;
@@ -15,6 +18,7 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({
   title,
   confirmLabel,
+  pendingLabel = "Removendo...",
   pending = false,
   error,
   children,
@@ -48,43 +52,54 @@ export function ConfirmDialog({
     };
   }, []);
 
+  function requestCancel() {
+    if (!pending) {
+      onCancel();
+    }
+  }
+
   return (
     <dialog
       aria-labelledby="confirm-dialog-title"
-      className="m-auto w-[min(32rem,calc(100%-2rem))] rounded-2xl border border-white/10 bg-slate-900 p-6 text-slate-100 shadow-2xl backdrop:bg-black/60"
+      className="dialog confirm-dialog"
       onCancel={(event) => {
         event.preventDefault();
-        if (!pending) {
-          onCancel();
+        requestCancel();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          requestCancel();
         }
       }}
       ref={dialogRef}
     >
-      <h2 className="text-lg font-semibold text-white" id="confirm-dialog-title">
+      <h2 className="dialog__title" id="confirm-dialog-title">
         {title}
       </h2>
-      <div className="mt-3 grid gap-3 text-sm leading-6 text-slate-300">
+      <div className="confirm-dialog__body">
         {children}
-        {error && (
-          <p className="rounded-lg border border-rose-200/20 bg-rose-300/10 px-3 py-2 text-rose-100" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <Message tone="error">{error}</Message>}
       </div>
-      <div className="mt-6 flex flex-wrap gap-3">
-        <button
-          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-white/15 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200 disabled:opacity-60"
+      <Cluster className="confirm-dialog__actions">
+        <Button
           disabled={pending}
           onClick={onCancel}
           ref={cancelRef}
           type="button"
+          variant="secondary"
         >
           Cancelar
-        </button>
-        <Button disabled={pending} onClick={onConfirm} type="button">
-          {pending ? "Removendo..." : confirmLabel}
         </Button>
-      </div>
+        <Button
+          disabled={pending}
+          onClick={onConfirm}
+          type="button"
+          variant="danger"
+        >
+          {pending ? pendingLabel : confirmLabel}
+        </Button>
+      </Cluster>
     </dialog>
   );
 }

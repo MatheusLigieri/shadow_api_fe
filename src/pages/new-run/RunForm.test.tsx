@@ -130,6 +130,44 @@ describe("RunForm", () => {
     expect(screen.getByRole("button", { name: "Iniciar comparação" })).toBeEnabled();
   });
 
+  it("abre a run quando o DUAL volta em FAILED", async () => {
+    const user = userEvent.setup();
+    mockFetch({
+      "POST /runs/dual": json(201, {
+        ...created,
+        id: "r3",
+        status: "FAILED",
+        error: "connection refused",
+      }),
+    });
+    renderForm();
+
+    await user.type(screen.getByLabelText("Base A"), "http://a.test");
+    await user.type(screen.getByLabelText("Base B"), "http://b.test");
+    await user.click(screen.getByRole("button", { name: "Iniciar comparação" }));
+
+    expect(await screen.findByText("Run aberta: r3")).toBeInTheDocument();
+  });
+
+  it("abre a run quando o SINGLE volta em FAILED", async () => {
+    const user = userEvent.setup();
+    mockFetch({
+      "POST /runs/single/start": json(201, {
+        ...created,
+        id: "r4",
+        mode: "SINGLE",
+        status: "FAILED",
+      }),
+    });
+    renderForm();
+
+    await user.click(screen.getByRole("radio", { name: /SINGLE/ }));
+    await user.type(screen.getByLabelText("Base"), "http://x.test");
+    await user.click(screen.getByRole("button", { name: "Iniciar comparação" }));
+
+    expect(await screen.findByText("Run aberta: r4")).toBeInTheDocument();
+  });
+
   it("não navega quando a resposta não traz ID", async () => {
     const user = userEvent.setup();
     mockFetch({ "POST /runs/dual": json(200, { status: "COMPLETED" }) });

@@ -27,6 +27,7 @@ Este documento descreve o contrato backend atual para consulta durante a impleme
 | `POST` | `/suites` | `201` Suite | `{"name":"Minha suite"}` |
 | `GET` | `/suites` | `200` lista de Suite | Sem body. |
 | `GET` | `/suites/{id}` | `200` Suite | Sem body; `404` quando nao existe. |
+| `DELETE` | `/suites/{id}` | `204` sem body | Apaga a suite com steps, runs, snapshots e diffs; irreversivel. `404` `{"error":"suite not found"}` se nao existe (inclusive na segunda exclusao); `409` `{"error":"suite has a run in progress"}` se alguma run esta `RUNNING` (nada e apagado). Runs da suite apagada passam a responder `404`. Contrato do shadow_api PR #4 (branch `feat/delete-suite`, b05f900), ainda sem merge em `main` em 2026-12-02. |
 
 Suite:
 
@@ -68,9 +69,9 @@ StepInput:
 
 | Metodo | Rota | Sucesso | Uso |
 |---|---|---|---|
-| `POST` | `/runs/dual` | `201` Run em `COMPLETED` | Executa cada step nas bases A e B e cria snapshots/diff. |
-| `POST` | `/runs/single/start` | `201` Run em `WAITING_USER` | Executa e salva os snapshots `BEFORE`. |
-| `POST` | `/runs/{id}/continue` | `200` Run em `COMPLETED` | Executa os snapshots `AFTER` e calcula diffs; nao exige body. |
+| `POST` | `/runs/dual` | `201` Run em `COMPLETED` ou `FAILED` | Executa cada step nas bases A e B e cria snapshots/diff. |
+| `POST` | `/runs/single/start` | `201` Run em `WAITING_USER` ou `FAILED` | Executa e salva os snapshots `BEFORE`. |
+| `POST` | `/runs/{id}/continue` | `200` Run em `COMPLETED` ou `FAILED` | Executa os snapshots `AFTER` e calcula diffs; nao exige body. `400` se a run nao estiver em `WAITING_USER` (inclui `FAILED`). |
 | `GET` | `/runs/{id}` | `200` Run | Consulta estado e configuracao da run; `404` se nao encontrada. |
 | `GET` | `/runs/{id}/diffs` | `200` lista de Diff | Consulta comparacoes da run. |
 
@@ -108,7 +109,10 @@ Run:
 ```
 
 - `mode`: `DUAL` ou `SINGLE`.
-- Estados persistidos: `RUNNING`, `WAITING_USER`, `COMPLETED`.
+- Estados persistidos: `RUNNING`, `WAITING_USER`, `COMPLETED`, `FAILED` (shadow_api PR #2, 2026-11-30).
+- `error` (string, opcional): presente apenas em `FAILED`, com o motivo tecnico cru (ex.: `Get "http://mock:9999/product": dial tcp ...: connect: connection refused`). Pode conter a URL do step e erros internos.
+- Quando um step falha (base inalcancavel, timeout), a run e gravada como `FAILED` e devolvida com o codigo de sucesso da rota; `500` so ocorre se o status `FAILED` nao puder ser gravado. Se o cliente desconectar durante a execucao, a run tambem fica `FAILED`.
+- Diffs dos steps anteriores a falha podem existir; um SINGLE que falhou no BEFORE nao tem diffs.
 - DUAL executa sincronamente: o request so retorna depois que os steps acabam. `RUNNING` e um estado intermediario persistido.
 - SINGLE requer `POST /runs/{id}/continue` quando a etapa externa entre BEFORE e AFTER estiver concluida.
 - `base_a`, `base_b` e `base_single` dependem do modo e podem ser omitidos quando nulos.
@@ -133,8 +137,21 @@ Diff:
 - DUAL: `delta_latency_ms = B - A` e `delta_bytes = B - A`.
 - SINGLE: os deltas sao `AFTER - BEFORE`; valores negativos sao validos.
 - `diff_json` e uma string contendo JSON serializado com as mudancas; quando nao ha mudancas, seu valor e `"[]"`.
-- `passed` compara os bodies, nao o status HTTP.
+- `passed` compara os bodies, nao o status HTTP (ver abaixo a mudanca do PR #6).
 - O snapshot armazena `status_code`, `body`, `body_hash`, `latency_ms` e `bytes`.
+
+#### Comparacao de status, headers e body (shadow_api PR #6, branch `feat/compare-status-headers`, f9a657b; sem merge em `main` em 2026-12-02)
+
+Cada item de `GET /runs/{id}/diffs` (um por step, na ordem de `position`) passa a trazer:
+
+- `passed`: `true` so quando status **e** body sao iguais. Diferenca so de headers nao reprova.
+- `comparison`: `{"status": "same"|"diff"|"unknown", "headers": "same"|"diff"|"unknown", "body": "same"|"diff"}`. `unknown` em runs gravadas antes de os headers serem salvos.
+- `header_changes`: `[{"name", "before", "after"}]`, ordenado por nome; `null` = header ausente naquele lado. Headers de `runner.ignore_headers` (padrao `Date`, `Content-Length`; no Docker tambem `X-Mock-Side`) nao entram, mas continuam no objeto `headers` do snapshot.
+- `diff_json`: ordenado por `path`. Sintaxe `$.chave`, `[i]`; tamanho de array diferente gera `<array>.length`; chave ausente de um lado vem como `null`; body nao JSON gera uma unica mudanca `$.body` com os dois textos inteiros.
+- `summary`: texto em ingles, ex. `status 200 -> 500; 2 change(s); 1 header change(s)`.
+- `before` / `after` (podem ser `null`): `{variant, status_code, latency_ms, bytes, body_hash, headers: {Nome: valor} | null, body: JSON ou string}`. **DUAL: `before` = A, `after` = B. SINGLE: `before` = BEFORE, `after` = AFTER** (confirmado pelo Backend). Body truncado em 1 MiB (`max_body_bytes`).
+- O diff nao traz `position`, metodo nem path do step: cruzar `step_id` com `GET /suites/{id}/steps`.
+- Sem esse merge, `main` devolve `before`/`after` sem `headers`, sem `comparison`/`header_changes`, sem ordenacao, e `passed` so do body.
 
 ## Erros e formatos que o cliente deve tolerar
 
@@ -154,7 +171,7 @@ Erro JSON usado pela maioria das falhas de negocio/validacao:
 
 ## Limites funcionais conhecidos
 
-- O status HTTP do servico alvo e armazenado, mas nao entra na comparacao; uma mudanca apenas de status pode nao alterar `passed`.
+- Em `main`, o status HTTP do servico alvo e armazenado, mas nao entra na comparacao; com o PR #6, status e body definem `passed`.
 - Extracao de valores entre steps ainda nao existe, apesar do campo `extractors_json`.
 - Ignorar paths JSON cobre caminhos de propriedades; nao oferece ainda semantica completa de JSONPath/wildcards.
 - Corpos nao JSON sao comparados como texto. SHA256 e armazenado no snapshot, mas nao existe um fluxo distinto para diff binario.

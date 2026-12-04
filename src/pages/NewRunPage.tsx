@@ -1,5 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { getSuite, listSteps, listSuites } from "../api";
+import { Cluster } from "flyer-react";
 import { Button } from "../components/Button";
 import { Message } from "../components/Message";
 import { PageHeader } from "../components/PageHeader";
@@ -7,9 +8,6 @@ import { SelectField } from "../components/SelectField";
 import { SkeletonList } from "../components/Skeleton";
 import { useRequest } from "../hooks/useRequest";
 import { RunForm } from "./new-run/RunForm";
-
-const surfaceClassName =
-  "rounded-2xl border border-white/8 bg-slate-900/70 p-5 shadow-2xl shadow-black/10 sm:p-8";
 
 export function NewRunPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -39,7 +37,6 @@ export function NewRunPage() {
   const header = (
     <PageHeader
       description="Escolha o modo de comparação e as bases para executar uma suite."
-      eyebrow="Execução"
       title="Nova run"
     />
   );
@@ -50,10 +47,7 @@ export function NewRunPage() {
     return (
       <>
         {header}
-        <section
-          aria-label="Configuração da execução"
-          className={`${surfaceClassName} grid gap-4`}
-        >
+        <section aria-label="Configuração da execução" className="surface">
           {suiteNotFound && (
             <Message tone="error">
               Suite não encontrada. Selecione uma suite válida para continuar.
@@ -65,23 +59,22 @@ export function NewRunPage() {
           )}
 
           {suites.status === "error" && (
-            <div className="grid justify-items-start gap-4">
-              <Message tone="error">
-                {suites.error?.message ?? "Não foi possível carregar as suites."}
-              </Message>
-              <Button onClick={suites.reload} type="button" variant="secondary">
-                Tentar novamente
-              </Button>
-            </div>
+            <Message
+              action={
+                <Button onClick={suites.reload} type="button" variant="secondary">
+                  Tentar novamente
+                </Button>
+              }
+              tone="error"
+            >
+              {suites.error?.message ?? "Não foi possível carregar as suites."}
+            </Message>
           )}
 
           {suites.status === "success" && items.length === 0 && (
-            <div className="grid justify-items-start gap-4">
-              <Message>
-                Ainda não há suites. Crie uma suite antes de iniciar uma run.
-              </Message>
-              <Button to="/suites">Ir para suites</Button>
-            </div>
+            <Message action={<Button to="/suites">Ir para suites</Button>}>
+              Ainda não há suites. Crie uma suite antes de iniciar uma run.
+            </Message>
           )}
 
           {suites.status === "success" && items.length > 0 && (
@@ -106,28 +99,29 @@ export function NewRunPage() {
   return (
     <>
       {header}
-      <section
-        aria-label="Configuração da execução"
-        className={surfaceClassName}
-      >
+      <section aria-label="Configuração da execução" className="surface">
         {suite.status === "loading" && (
           <SkeletonList label="Carregando suite..." rows={2} />
         )}
 
         {suite.status === "error" && (
-          <div className="grid justify-items-start gap-4">
-            <Message tone="error">
+          <>
+            <Message
+              action={
+                <Button onClick={suite.reload} type="button" variant="secondary">
+                  Tentar novamente
+                </Button>
+              }
+              tone="error"
+            >
               {suite.error?.message ?? "Não foi possível carregar a suite."}
             </Message>
-            <div className="flex flex-wrap gap-3">
-              <Button onClick={suite.reload} type="button">
-                Tentar novamente
-              </Button>
+            <Cluster className="surface__foot">
               <Button to="/suites" variant="secondary">
                 Voltar para suites
               </Button>
-            </div>
-          </div>
+            </Cluster>
+          </>
         )}
 
         {suite.status === "success" && suite.data && (

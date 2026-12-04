@@ -1,5 +1,11 @@
 import { requestList, requestObject, type RequestOptions } from "./client";
-import type { Diff, Run, StartDualInput, StartSingleInput } from "./types";
+import type {
+  Diff,
+  HeaderChange,
+  Run,
+  StartDualInput,
+  StartSingleInput,
+} from "./types";
 
 export function startDual(
   input: StartDualInput,
@@ -48,13 +54,34 @@ export function continueSingle(
   });
 }
 
-export function listDiffs(
+function normalizeHeaderChanges(value: unknown): HeaderChange[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (typeof item !== "object" || item === null) return [];
+    const { name, before, after } = item as Record<string, unknown>;
+    if (typeof name !== "string") return [];
+    return [
+      {
+        name,
+        before: typeof before === "string" ? before : null,
+        after: typeof after === "string" ? after : null,
+      },
+    ];
+  });
+}
+
+export async function listDiffs(
   runId: string,
   options: RequestOptions = {},
 ): Promise<Diff[]> {
-  return requestList<Diff>({
+  const diffs = await requestList<Diff>({
     method: "GET",
     path: `/runs/${encodeURIComponent(runId)}/diffs`,
     ...options,
   });
+  return diffs.map((diff) =>
+    typeof diff === "object" && diff !== null
+      ? { ...diff, header_changes: normalizeHeaderChanges(diff.header_changes) }
+      : diff,
+  );
 }

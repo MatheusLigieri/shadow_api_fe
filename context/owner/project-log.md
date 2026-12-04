@@ -243,6 +243,234 @@ Registro cronológico das decisões, mudanças de escopo, alinhamentos, bloqueio
 - **Decisão/impacto:** visibilidade privada, escolhida pelo usuário. Sem CI, branch protection nem colaboradores.
 - **Referências:** https://github.com/MatheusLigieri/shadow_api_fe
 
+## 2026-11-10 — Migração para o flyer-stylesheet em espera
+
+- **Tipo:** bloqueio
+- **Acontecimento:** o usuário pediu para trocar a estrutura do front pelo template `flyer-stylesheet` (`D:\repos\flyer-stylesheet`, repositório `MatheusLigieri/flyer-stylesheet`). Leitura do Owner: é uma biblioteca de CSS puro, sem build nem React, com tokens, base, layout, componentes e um `flyer.js` opcional (faixa, dialog, abas). Hoje o front usa Tailwind em 20 arquivos.
+- **Decisão/impacto:** a migração espera a biblioteca ter suporte a React. Quando for retomada, o Tailwind será removido ao final. Ficam sem decisão: escopo, forma de trazer a biblioteca, carga da fonte Archivo, uso do `flyer.js` e se a FE-10 é absorvida. Nenhuma mudança de código.
+- **Responsável/próxima ação:** usuário avisa quando o `flyer-stylesheet` tiver suporte a React; então o Owner pede os planos a Design e Front-End.
+- **Referências:** [status.md](./status.md)
+
+## 2026-11-16 — Migração para o flyer-react destravada
+
+- **Tipo:** decisão
+- **Acontecimento:** o commit `3ff8337` do `flyer-stylesheet` criou `react/`, o pacote `flyer-react` 0.1.0 (privado, peer React ≥ 18, build com Vite 8 e Node 20.19+/22.12+). O `dist/` não é versionado, e o CSS vem de `../flyer/`. Componentes: layout, marca, ações, página, conteúdo, interação (Dialog controlado, Tabs, Disclosure, Notice) e formulário (Field com ARIA ligado).
+- **Decisão/impacto:** o usuário escolheu: (1) dependência local da pasta irmã, `npm install ../flyer-stylesheet/react`, contra a recomendação de copiar o fonte; (2) identidade flyer completa, com hero, faixa e lasers, contra a recomendação de uma versão sóbria; (3) Archivo pelo Google Fonts; (4) FE-10 absorvida na migração. Segue valendo: o Tailwind sai ao final.
+- **Riscos registrados:** o build no Docker só enxerga esta pasta e precisa da pasta irmã; o `dist/` do flyer-react precisa ser gerado antes do install; risco de React duplicado no pacote linkado; quem clonar o repo precisa também do `flyer-stylesheet`.
+- **Responsável/próxima ação:** Owner pede os planos somente leitura de DS-03 (Design), FE-11 (Front-End) e INF-02 (Infra).
+- **Referências:** [status.md](./status.md)
+
+## 2026-11-16 — Planos de DS-03, FE-11 e INF-02 recebidos
+
+- **Tipo:** coordenação
+- **Acontecimento:** os três planos chegaram, somente leitura. Nenhum arquivo foi editado e nenhum comando foi rodado pelos agentes.
+  - **DS-03 (Design):** mapeamento tela a tela (hero curto com lasers em todas as telas; faixa só em `/suites`; tarjas para estado da run e `passed`; `Notice` no lugar dos tons atuais), 14 lacunas com solução e 14 dúvidas. Reavaliou a DS-02: DS02-12 cai, DS02-04/05 mudam de solução, o resto continua. Novos achados N1–N6, entre eles caixa alta nos rótulos, região viva ruidosa no aviso de execução real, diff rolável sem foco, falta de skip link e borda dos campos com contraste de 2,4:1 (abaixo dos 3:1 da WCAG 1.4.11).
+  - **FE-11 (Front-End):** 8 passos (biblioteca, fundação, componentes base, layout, páginas, testes, remoção do Tailwind, docs). Achados: o jsdom não implementa `showModal`; `Input`/`Button` do flyer não aceitam `ref` no tipo; `Topbar`/`TopbarLink`/`Button href` são `<a>` puros (recarregam a página); `.grid` do flyer colide com o Tailwind na transição; só 2 dos 10 arquivos de teste renderizam UI.
+  - **INF-02 (Infra):** Compose `additional_contexts` (≥ 2.17) com estágio que compila o flyer-react na imagem e copia só `package.json` + `dist`; variável opcional `FLYER_STYLESHEET_DIR`. Executar depois que a FE-11 instalar a dependência.
+- **Decisão/impacto:** sem decisão ainda. Conflitos entre os planos e as escolhas do usuário levados a ele: faixa só em `/suites` × identidade completa; overrides de densidade; botão destrutivo só com contorno laser (a DS-02 previa vermelho/rose). Instalação: o Front-End recomenda `install-links=true` (cópia, sem React duplicado) e a Infra aceita os dois modos.
+- **Responsável/próxima ação:** usuário aprova as recomendações ou ajusta; depois, execução na ordem DS-03 → FE-11 → INF-02.
+- **Referências:** [status.md](./status.md)
+
+## 2026-11-16 — Recomendações aprovadas; execução liberada
+
+- **Tipo:** decisão
+- **Acontecimento:** o usuário aprovou o pacote inteiro de recomendações dos três planos.
+- **Decisão/impacto:**
+  - **Design:** faixa só em `/suites`; overrides de densidade nas áreas de trabalho; botão destrutivo com contorno laser de 2 px, sem preenchimento; ConfirmDialog próprio com as classes `.dialog`, sem X nem clique fora, foco em Cancelar; hero curto em todas as telas, cartaz só para títulos fixos e display para o nome da suite; textos da faixa com termos do produto, sem metáfora nem "Lado A/B"; tarjas `passed` em outline/ink, nunca vermelho; estados da run em outline/accent/ink; avisos em accent/ink/laser, sem âmbar; `--color-rule-strong` sobrescrito para ≥ 3:1; topbar só com "Suites"; eyebrows removidos; diffs abertos; steps em linhas com fio (h3); skeleton com pulso sutil; DS-02 D1/D3/D4 conforme recomendado.
+  - **Front-End:** `install-links=true` em `.npmrc` + `resolve.dedupe` como proteção; links via `useHref`/`useLinkClickHandler` e topbar montada no app; campos e ConfirmDialog próprios com classes do flyer; botão destrutivo em classe própria; polyfill de `showModal` + 2 ou 3 testes do ConfirmDialog; `Loading.tsx` removido; migração numa rodada com visual misto nos passos intermediários; validação interativa com o Google Fonts bloqueado; docs de `context/frontend/` atualizadas.
+  - **Infra:** `additional_contexts` + `FLYER_STYLESHEET_DIR`; versão do flyer não fixada por enquanto; `node:22-alpine` mantido; execução depois da FE-11.
+  - **Permissões aprovadas:** as listadas nos três planos, só para o que descrevem. Em `D:\repos\flyer-stylesheet`, só `git log`/`status` e o rebuild do `dist`.
+- **Responsável/próxima ação:** Design executa DS-03; depois Front-End executa FE-11; depois Infra executa INF-02.
+- **Referências:** [status.md](./status.md)
+
+## 2026-11-16 — DS-03 e FE-11 entregues; INF-02 parcial
+
+- **Tipo:** marco
+- **Acontecimento:**
+  - **Regra do usuário:** nada de commit nem push; ele valida no working tree local.
+  - **DS-03:** `context/design/flyer-visual-spec.md` criado; `frontend-screen-spec.md`, `screen-states.md` e `visual-review.md` atualizados (13 achados da DS-02 reavaliados, novos DS03-N1..N7). O Owner conferiu que só `context/design/` mudou.
+  - **FE-11:** `flyer-react` instalado como cópia (`.npmrc` `install-links=true`, `resolve.dedupe`), componentes e páginas migrados conforme a spec, ConfirmDialog próprio com 3 testes novos e polyfill de `showModal`, `Loading.tsx` removido, Tailwind desinstalado, docs de `context/frontend/` atualizadas. Validação interativa em 360/1280 px com o Google Fonts bloqueado, sem erros no console. O Owner reexecutou: build verde, 76/76 testes, nenhuma classe Tailwind restante, um único React no bundle.
+  - **INF-02:** Dockerfile em 3 estágios (o flyer-react é compilado na imagem), Compose com `additional_contexts` e `FLYER_STYLESHEET_DIR`, docs de `context/infra/`. A imagem builda (Engine 28.2.2, Compose 2.37.1; contexto do flyer de cerca de 63 kB). O container não sobe: a 4173 é ocupada por `node tools/serve.mjs 4173` do `flyer-stylesheet`, que outra sessão do Claude reinicia; o Owner o encerrou duas vezes, com aprovação do usuário, e ele voltou.
+- **Decisão/impacto:** DS-03 e FE-11 entregues, aguardando a validação do usuário. A stack muda de Tailwind para `flyer-react` (`CLAUDE.md`, `status.md` e `team-brief.md` atualizados). INF-02 parcial até o smoke.
+- **Pendências:** smoke da INF-02; botão "Continuar e comparar AFTER" a cerca de 1226 px em 360 px; desvios conservadores da spec para o Design confirmar; 1 vulnerabilidade moderada no `npm audit`.
+- **Responsável/próxima ação:** usuário libera a 4173 (ou move o catálogo para outra porta) e valida o working tree; Infra conclui o smoke.
+- **Referências:** [status.md](./status.md), [flyer-visual-spec.md](../design/flyer-visual-spec.md)
+
+## 2026-11-16 — INF-02 entregue
+
+- **Tipo:** marco
+- **Acontecimento:** com a 4173 liberada (o Owner encerrou, com aprovação do usuário, um terceiro catálogo do flyer, PID 472), a Infra subiu o container sem rebuild. Smoke da Infra e do Owner: `/`, `/suites/1` e `/runs/abc` responderam 200; o HTML tem `flyer-frame` e o link do Google Fonts; o CSS no container tem `--color-paper:#0b0b1f`; `shadow_api_fe-frontend-1` está Up em `4173->80`.
+- **Decisão/impacto:** DS-03, FE-11 e INF-02 entregues, sem commit, aguardando a validação local do usuário.
+- **Pendências:** catálogo do flyer em outra porta; 1 vulnerabilidade moderada no `npm audit`; versão do flyer sem pin (decidir com a CI); pendências de UX da FE-11 para o Design.
+- **Referências:** [status.md](./status.md)
+
+## 2026-11-16 — Backend local no ar e CORS confirmado
+
+- **Tipo:** marco
+- **Acontecimento:** a pedido do usuário, o Owner subiu o `shadow_api` com `docker compose up -d --build`, a partir do working tree da branch `fix/run-failed-status`, que tinha alterações não commitadas. `shadow-api` ficou em `8080` e `shadow-postgres` em `5432`. `/health` e `/suites` responderam 200. O preflight `OPTIONS /suites` com origem `http://localhost:4173` respondeu 204 com `Access-Control-Allow-Origin: *`.
+- **Decisão/impacto:** o bloqueio de CORS (pendência 1) parece resolvido nessa instância. O fluxo completo pelo navegador ainda não foi validado.
+- **Referências:** [status.md](./status.md)
+
+## 2026-11-16 — Volta ao layout pré-migração com identidade flyer (DS-04/FE-12)
+
+- **Tipo:** decisão
+- **Acontecimento:** o usuário pediu para seguir o layout antigo proposto pelo designer, usando os elementos do flyer.
+- **Decisão/impacto:**
+  - A referência é a estrutura das telas no commit `1b17cf5`, que seguia a frontend-screen-spec.
+  - Ficam do flyer-react os componentes, os tokens, a tipografia, as tarjas e os avisos.
+  - Saem o hero grande, a faixa animada e as seções espaçadas de 56/48/32 px. O layout volta a ser compacto.
+  - As decisões funcionais da DS-02 e da FE-10 continuam valendo.
+- **Responsável/próxima ação:** Design (DS-04, spec) e Front-End (FE-12, código) estão na fase de plano, em paralelo.
+- **Referências:** [flyer-visual-spec.md](../design/flyer-visual-spec.md)
+
+## 2026-11-16 — DS-04 e FE-12 entregues
+
+- **Tipo:** marco
+- **Acontecimento:**
+  - O usuário aprovou todas as recomendações:
+    - "Nova suite" fica no cabeçalho da seção;
+    - na run, a tarja e o ID ficam abaixo do h1, e as saídas no rodapé do cartão;
+    - plano B para 360 px;
+    - sem eyebrow;
+    - cabeçalho antigo com rodapé;
+    - largura de 72rem;
+    - cartões `.surface`;
+    - resumo dos resultados em uma linha;
+    - os 4 desvios da FE-11 aceitos.
+  - A DS-04 atualizou quatro specs em `context/design/`.
+  - A FE-12 reaplicou a estrutura de `1b17cf5` com as classes e os tokens do flyer:
+    - saíram Hero, Marquee, Stats e PageSection;
+    - nenhuma dependência nova.
+  - Conferência do Owner: build verde e 76/76 testes. O Front-End mediu sem overflow em 360 e 1280 px.
+- **Decisão/impacto:**
+  - Em 360 px, o "Continuar e comparar AFTER" foi de cerca de 1226 px para 998 px, com o plano B aplicado. A meta era cerca de 960 px.
+  - O usuário decide entre aceitar e fazer mais um ajuste.
+  - A DS-04 ainda precisa registrar três detalhes da implementação:
+    - pares lado a lado até 40rem;
+    - DiffCard como `li`;
+    - `p.results-summary`.
+- **Pendências:**
+  - `diff_json` vazio aparece como "JSON inválido" com um bloco vazio. Esse comportamento já existia.
+  - O path estreita nas linhas de step em 360 px.
+- **Responsável/próxima ação:** Infra refaz o container. O usuário valida, sem commit.
+- **Atualização (mesmo dia):**
+  - A Infra refez o container. As rotas `/`, `/suites/1` e `/runs/abc` responderam 200, e o container está Up em `4173->80`.
+  - O CSS servido ainda tem `.hero` e `.marquee`, mas essas regras vêm do `flyer-react.css` inteiro, não da SPA.
+  - O usuário aceitou o "Continuar e comparar AFTER" em 998 px, numa tela de 360 px.
+
+## 2026-12-01 — Status FAILED da run (FE-13)
+
+- **Tipo:** decisão
+- **Acontecimento:**
+  - A sessão do backend repassou um pedido do usuário: o `shadow_api` (PR #2, `origin/main` 2905885) passou a devolver `FAILED`, com o campo opcional `error`.
+  - O Owner conferiu o contrato no `openapi.yaml` e no `models.go` e atualizou o [backend-api.md](../backend/backend-api.md).
+- **Decisão/impacto:** o usuário aprovou as recomendações:
+  - **Estado:** rótulo "Falhou", com tarja ink.
+  - **Aviso:** `Notice` laser "Execução falhou", com uma frase genérica e o `error` cru em bloco mono, rotulado "Detalhe técnico informado pelo serviço".
+    - É uma exceção registrada à regra de não expor URL. A regra vale para erros HTTP do cliente; aqui o `error` é um dado de uma resposta 2xx.
+  - **Resultados:** os diffs parciais aparecem com uma nota.
+  - **Ações:** só as saídas, sem "Atualizar status" nem "Continuar".
+  - **Fluxos que terminam em FAILED:** continue, atualização e criação que devolvem `FAILED` mostram a tela FAILED.
+  - **Pendência 7:** muda, porque uma run DUAL abandonada agora termina `FAILED`.
+- **Responsável/próxima ação:** Front-End executa a FE-13; Infra refaz o container; Design registra a DS-05 depois, sem bloquear.
+- **Entrega (mesmo dia):**
+  - A FE-13 foi conferida pelo Owner: build verde e 83/83 testes. O Front-End mediu sem overflow em 360 e 1280 px.
+  - A Infra refez o container. As rotas responderam 200 e as strings de FAILED estão no JS servido.
+  - A DS-05 registrou FAILED nas três specs, com os três detalhes da FE-12.
+  - Sem commit.
+  - O Design apontou dois desvios pequenos, à espera de decisão:
+    - `.results-summary` sai em tamanho base, mas a spec antiga pedia `--text-sm`;
+    - nos erros de carregamento da run, "Tentar novamente" fica fora do aviso, contra a regra da DS-04. Isso já era assim antes da FE-13.
+- **Correção (2026-12-02):** o usuário aprovou corrigir os dois desvios.
+  - `.results-summary` passou a `--text-sm`.
+  - Nos erros de carregamento da RunPage, "Tentar novamente" (secundário) agora fica dentro do aviso, e "Ir para suites" fica no rodapé do cartão.
+  - Build verde, 83/83 testes. Sem commit.
+  - O Front-End achou o mesmo desvio em `SuiteDetailsPage` (erro ao carregar a suite) e em `NewRunPage` (erro ao carregar a suite da URL).
+  - O usuário aprovou corrigir também essas duas telas ("Sim, corrigir ambas"). Foi feito com o mesmo padrão: build verde, 83/83 testes.
+  - A Infra refez o container. As rotas responderam 200, e o CSS servido tem `.results-summary` em `--text-sm`.
+  - Sem commit. Nenhum teste verifica a posição do botão dentro do aviso.
+- **Pendência:** o `backend-api.md` ainda não descreve `Diff.before`/`Diff.after` (`ComparedResponse`), que o openapi expõe desde `c25ad85`. Isso afeta a pendência 6 e fica para decisão futura.
+- **Referências:** [backend-api.md](../backend/backend-api.md)
+- **Referências:** [flyer-visual-spec.md](../design/flyer-visual-spec.md), [frontend-tasks.md](../frontend/frontend-tasks.md)
+
+## 2026-12-02 — Excluir suite (FE-14) e pilha de PRs
+
+- **Tipo:** decisão
+- **Acontecimento:**
+  - A sessão do backend repassou o pedido do usuário: "vamos criar alguns stacks de PR, a proxima será a parte de deletar uma suite completa, aqui e no front-end."
+  - O Owner conferiu o `DELETE /suites/{id}` (204/404/409) no `shadow_api` (branch `feat/delete-suite`, b05f900, PR #4, sem merge) e atualizou o [backend-api.md](../backend/backend-api.md).
+  - O plano do Front-End apontou que as specs vigentes proíbem a exclusão de suite.
+- **Decisão/impacto:** o usuário aprovou:
+  - **Botão:** só no detalhe da suite, num cartão próprio depois dos steps, com o verbo "Excluir". O `.btn-danger` fica só no confirmar do diálogo.
+  - **Confirmação:** só confirmar, sem digitar o nome. O diálogo mostra o nome e o número de steps e avisa que runs, inclusive as aguardando continuação, e resultados também são excluídos, sem desfazer.
+  - **404:** é tratado como já excluída e volta para /suites com aviso informativo.
+  - **409:** mensagem própria no diálogo, que continua aberto.
+  - **Sucesso:** aviso `role="status"` em /suites.
+  - **RunPage:** sem mudança.
+  - **Spec:** as decisões valem como spec; a DS-06 registra depois.
+  - **PRs:** 2 branches. A branch 1 leva todo o trabalho atual (DS-03/FE-11/INF-02, DS-04/FE-12, FE-13/DS-05 e os ajustes de erro). A branch 2, empilhada, leva a FE-14.
+  - **Commits:** só depois da validação do usuário.
+  - **Snapshot:** o Owner salvou o estado da branch 1, antes da FE-14, no scratchpad da sessão (`branch1-snapshot`: tar dos arquivos, status e base `1b17cf5`), para separar as branches na hora do commit.
+- **Responsável/próxima ação:** Front-End executa a FE-14; depois, DS-06 e rebuild pela Infra.
+- **Entrega (mesmo dia):**
+  - **FE-14:** conferida pelo Owner, com build verde e 92/92 testes. O Front-End validou num mock local em 360 e 1280 px, sem overflow, com o foco do diálogo correto e o console limpo.
+  - **Container:** a Infra refez o container. As rotas responderam 200 e "Excluir suite" está no JS servido.
+  - **DS-06:** retirou das três specs as proibições de excluir suite e registrou o fluxo.
+  - Sem commit.
+- **Limitações aceitas:** depois de um erro no diálogo, o foco cai no `body`, como já acontece no "Remover step". O aviso de sucesso fica até o usuário sair da página.
+- **Pendência:** a tabela de §4.3 do `flyer-visual-spec.md` foi quebrada pelo parágrafo da DS-05. É uma correção pequena, a cargo do Design.
+- **Referências:** [backend-api.md](../backend/backend-api.md)
+
+## 2026-12-02 — Resultados lado a lado (DS-07/FE-15)
+
+- **Tipo:** decisão
+- **Acontecimento:**
+  - A sessão do backend repassou o pedido do usuário: "quero que exiba os dois payloads lado a lado e vamos mostrar os campos diferentes / então precisamos comparar: headers: same ou diff / statusCode: same ou diff / body / e aí as diferenças".
+  - O Owner conferiu o contrato no `shadow_api` (PR #6, branch `feat/compare-status-headers`, f9a657b, sem merge) com runs reais. Ele traz `comparison`, `header_changes` e `before`/`after` completos, e confirma `before` = A e `after` = B (encerra a pendência 6).
+  - O Owner atualizou o `backend-api.md`, o CLAUDE.md, o status.md e o team-brief.md.
+- **Decisão/impacto:** o usuário aprovou as recomendações do Design e do Front-End:
+  - **Card:** identificado por "Posição N · MÉTODO /path", com três indicadores em português (igual/diferente/sem dados) e glifo, e a tarja "Status e body iguais"/"Status ou body diferente".
+  - **Respostas:** colunas Base A | Base B (BEFORE | AFTER no SINGLE) com status, latência/bytes, headers e body, com destaque do que difere. Ficam recolhidas nos cards sem diferença, o que revoga a D-12 "tudo aberto" nesse caso.
+  - **Topo:** índice no topo, `summary` em inglês só como fallback, hash oculto e headers sensíveis exibidos como vieram (exceção registrada). Notas sobre headers ignorados e truncamento.
+  - **Layout e bodies:** empilha abaixo de 60rem; body acima de 200 KB fica sem destaque.
+  - **Compatibilidade:** o front tolera o backend sem o PR #6.
+  - **Branches:** é a 3ª branch da pilha. Antes da FE-15, o Owner salvou o estado com a FE-14 no scratchpad (`branch2-snapshot`).
+- **Responsável/próxima ação:** Design (DS-07) e Front-End (FE-15) executam em paralelo; depois a Infra refaz o container. Sem commit.
+- **Entrega (mesmo dia):**
+  - **FE-15:** conferida pelo Owner, com build verde e 119/119 testes.
+    - O Front-End validou num mock local, sem overflow em 360 e 1280 px.
+    - 1,2 MiB de diffs renderizam em cerca de 0,6 s no servidor de desenvolvimento, e o foco do índice e o recolher funcionam.
+  - **DS-07:** concluída. A tabela §4.3 foi corrigida e entraram as linhas DS-06 e DS-07.
+  - **Ordem dos cards:** a spec dizia para não reordenar. O Owner manteve o reordenamento estável por `position`, com os itens sem step no fim, por causa da compatibilidade com o backend do `main` aprovada pelo usuário. O Design alinhou a spec.
+  - **Container:** a Infra refez o container. As rotas responderam 200 e as strings novas estão no bundle.
+  - Sem commit.
+- **Limitações aceitas:**
+  - Sem `comparison`, o indicador Status fica "sem dados".
+  - O foco do índice cai cerca de 129 px abaixo do topo.
+  - Inteiros acima de 2^53 perdem precisão na exibição.
+  - Não houve axe nem leitor de tela.
+- **Referências:** [backend-api.md](../backend/backend-api.md)
+
+### 2026-12-04 — Ajuste do indicador de status, teste completo, commit e merge
+
+- **Tipo:** marco
+- **Acontecimento:**
+  - O Front-End juntou palavra e código num só elemento no `CompareFlags` (`DiffCard.tsx`). O indicador agora mostra "igual (200)" em vez de "igual ( 200 )". Build verde e 119/119 testes.
+  - A Infra refez o container; smoke 200.
+  - Os containers do `shadow_api` estavam parados e foram religados com `docker start`. A run de exemplo `9a1b8629…` não existe mais no banco (o backend foi recriado em 2026-12-03).
+  - Teste completo no navegador contra a API real:
+    - DUAL `6dc59e2e…`: body diferente e "igual (200)";
+    - DUAL `e1f28873…`: "diferente (200 → 500)";
+    - SINGLE `e59ce6e6…`: BEFORE, continuar, AFTER e respostas recolhidas;
+    - criação de suite e step;
+    - exclusão da suite de teste, com aviso de sucesso na lista.
+- **Decisão/impacto:** o usuário pediu commit e merge depois de testar tudo. As entregas entram em três branches empilhadas, depois juntadas em `main` localmente:
+  - `feat/flyer-layout-failed`: DS-03, FE-11, INF-02, DS-04, FE-12, FE-13, DS-05 e correções;
+  - `feat/delete-suite`: FE-14 e DS-06;
+  - `feat/compare-status-headers`: FE-15, DS-07 e este ajuste.
+- **Responsável/próxima ação:** o usuário decide o push. Os PRs #4 e #6 do backend continuam sem merge.
+- **Referências:** [status.md](./status.md)
+
 ## Modelo para novas entradas
 
 ### AAAA-MM-DD — Título curto
