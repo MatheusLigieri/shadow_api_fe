@@ -471,6 +471,13 @@ Registro cronológico das decisões, mudanças de escopo, alinhamentos, bloqueio
 - **Responsável/próxima ação:** o usuário decide o push. Os PRs #4 e #6 do backend continuam sem merge.
 - **Referências:** [status.md](./status.md)
 
+### 2026-12-04 — Repositório tornado público
+
+- **Tipo:** decisão
+- **Acontecimento:** a pedido do usuário, `MatheusLigieri/shadow_api_fe` passou de privado para público. Antes, o Owner conferiu o histórico: nenhum segredo encontrado; o único `.env` versionado é o `.env.example`, com `VITE_API_BASE_URL=http://localhost:8080`.
+- **Decisão/impacto:** código, `context/` e histórico ficam visíveis a qualquer pessoa, inclusive o nome e o e-mail de autor dos commits. O build ainda depende do `flyer-stylesheet`, que continua privado.
+- **Referências:** [status.md](./status.md)
+
 ## Modelo para novas entradas
 
 ### AAAA-MM-DD — Título curto

@@ -56,7 +56,7 @@ Projeto **somente frontend** (SPA React + TypeScript + Vite) para a Shadow API, 
     - **Contrato:** o `backend-api.md` já tem `FAILED` e `error`, mas ainda não descreve `Diff.before`/`Diff.after` (`ComparedResponse`).
     - **Limitações:** `role="alert"` anuncia o aviso ao abrir uma run FAILED antiga, e o bloco do erro não tem altura máxima.
 8. **Reordenar steps** usa 2 PUTs não atômicos; falha parcial recarrega a lista.
-9. **Versionamento:** repositório git criado em 2026-11-09 (branch `main`) com `.gitignore`, publicado no GitHub como repositório privado [MatheusLigieri/shadow_api_fe](https://github.com/MatheusLigieri/shadow_api_fe) (remoto `origin`). Sem CI.
+9. **Versionamento:** repositório git criado em 2026-11-09 (branch `main`) com `.gitignore`, publicado no GitHub como repositório público (era privado; tornado público em 2026-12-04, a pedido do usuário) [MatheusLigieri/shadow_api_fe](https://github.com/MatheusLigieri/shadow_api_fe) (remoto `origin`). Sem CI.
 10. **Migração para o `flyer-react`:** DS-03 e FE-11 entregues e conferidas pelo Owner (build verde, 76/76 testes, sem Tailwind), **sem commit**, aguardando a validação do usuário no working tree. INF-02 entregue: smoke OK (`/`, `/suites/1` e `/runs/abc` = 200; tokens do flyer no CSS do container; contexto do flyer de cerca de 63 kB, sem `node_modules` do host). Risco: o catálogo do flyer (`node tools/serve.mjs`) usa a 4173 por padrão e já foi reiniciado por outra sessão; deve rodar em outra porta.
 11. **Layout (DS-04 e FE-12, 2026-11-16):** a SPA voltou ao layout pré-migração (`1b17cf5`) com a identidade e os componentes do flyer, num layout compacto, sem hero e sem faixa.
     - Entregue sem commit, aguardando a validação do usuário. Container refeito.
