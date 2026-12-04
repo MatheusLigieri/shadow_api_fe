@@ -393,6 +393,34 @@ Registro cronológico das decisões, mudanças de escopo, alinhamentos, bloqueio
 - **Referências:** [backend-api.md](../backend/backend-api.md)
 - **Referências:** [flyer-visual-spec.md](../design/flyer-visual-spec.md), [frontend-tasks.md](../frontend/frontend-tasks.md)
 
+## 2026-12-02 — Excluir suite (FE-14) e pilha de PRs
+
+- **Tipo:** decisão
+- **Acontecimento:**
+  - A sessão do backend repassou o pedido do usuário: "vamos criar alguns stacks de PR, a proxima será a parte de deletar uma suite completa, aqui e no front-end."
+  - O Owner conferiu o `DELETE /suites/{id}` (204/404/409) no `shadow_api` (branch `feat/delete-suite`, b05f900, PR #4, sem merge) e atualizou o [backend-api.md](../backend/backend-api.md).
+  - O plano do Front-End apontou que as specs vigentes proíbem a exclusão de suite.
+- **Decisão/impacto:** o usuário aprovou:
+  - **Botão:** só no detalhe da suite, num cartão próprio depois dos steps, com o verbo "Excluir". O `.btn-danger` fica só no confirmar do diálogo.
+  - **Confirmação:** só confirmar, sem digitar o nome. O diálogo mostra o nome e o número de steps e avisa que runs, inclusive as aguardando continuação, e resultados também são excluídos, sem desfazer.
+  - **404:** é tratado como já excluída e volta para /suites com aviso informativo.
+  - **409:** mensagem própria no diálogo, que continua aberto.
+  - **Sucesso:** aviso `role="status"` em /suites.
+  - **RunPage:** sem mudança.
+  - **Spec:** as decisões valem como spec; a DS-06 registra depois.
+  - **PRs:** 2 branches. A branch 1 leva todo o trabalho atual (DS-03/FE-11/INF-02, DS-04/FE-12, FE-13/DS-05 e os ajustes de erro). A branch 2, empilhada, leva a FE-14.
+  - **Commits:** só depois da validação do usuário.
+  - **Snapshot:** o Owner salvou o estado da branch 1, antes da FE-14, no scratchpad da sessão (`branch1-snapshot`: tar dos arquivos, status e base `1b17cf5`), para separar as branches na hora do commit.
+- **Responsável/próxima ação:** Front-End executa a FE-14; depois, DS-06 e rebuild pela Infra.
+- **Entrega (mesmo dia):**
+  - **FE-14:** conferida pelo Owner, com build verde e 92/92 testes. O Front-End validou num mock local em 360 e 1280 px, sem overflow, com o foco do diálogo correto e o console limpo.
+  - **Container:** a Infra refez o container. As rotas responderam 200 e "Excluir suite" está no JS servido.
+  - **DS-06:** retirou das três specs as proibições de excluir suite e registrou o fluxo.
+  - Sem commit.
+- **Limitações aceitas:** depois de um erro no diálogo, o foco cai no `body`, como já acontece no "Remover step". O aviso de sucesso fica até o usuário sair da página.
+- **Pendência:** a tabela de §4.3 do `flyer-visual-spec.md` foi quebrada pelo parágrafo da DS-05. É uma correção pequena, a cargo do Design.
+- **Referências:** [backend-api.md](../backend/backend-api.md)
+
 ## Modelo para novas entradas
 
 ### AAAA-MM-DD — Título curto

@@ -5,6 +5,7 @@ import {
   createStep,
   createSuite,
   deleteStep,
+  deleteSuite,
   getRun,
   getSuite,
   listDiffs,
@@ -43,6 +44,29 @@ describe("operações da API", () => {
       "GET /suites/s%201",
     ]);
     expect(JSON.parse(calls[1].body ?? "")).toEqual({ name: "Nova" });
+  });
+
+  it("deleteSuite envia DELETE sem body e não parseia o 204", async () => {
+    const { calls } = mockFetch({
+      "DELETE /suites/s%2F1": noContent(),
+      "DELETE /suites/s2": json(409, {
+        error: "suite has a run in progress",
+        timestamp: "2026-12-02T00:00:00Z",
+      }),
+      "DELETE /suites/s3": text(500, "panic at /internal/db"),
+    });
+
+    await expect(deleteSuite("s/1")).resolves.toBeUndefined();
+    expect(calls[0].method).toBe("DELETE");
+    expect(calls[0].body).toBeUndefined();
+
+    await expect(deleteSuite("s2")).rejects.toMatchObject({
+      kind: "http",
+      status: 409,
+    });
+    const serverError = await deleteSuite("s3").catch((error: unknown) => error);
+    expect(serverError).toMatchObject({ kind: "http", status: 500 });
+    expect((serverError as Error).message).not.toContain("internal");
   });
 
   it("steps usam método, path e payload do contrato", async () => {

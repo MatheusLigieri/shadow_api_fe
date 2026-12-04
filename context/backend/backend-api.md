@@ -27,6 +27,7 @@ Este documento descreve o contrato backend atual para consulta durante a impleme
 | `POST` | `/suites` | `201` Suite | `{"name":"Minha suite"}` |
 | `GET` | `/suites` | `200` lista de Suite | Sem body. |
 | `GET` | `/suites/{id}` | `200` Suite | Sem body; `404` quando nao existe. |
+| `DELETE` | `/suites/{id}` | `204` sem body | Apaga a suite com steps, runs, snapshots e diffs; irreversivel. `404` `{"error":"suite not found"}` se nao existe (inclusive na segunda exclusao); `409` `{"error":"suite has a run in progress"}` se alguma run esta `RUNNING` (nada e apagado). Runs da suite apagada passam a responder `404`. Contrato do shadow_api PR #4 (branch `feat/delete-suite`, b05f900), ainda sem merge em `main` em 2026-12-02. |
 
 Suite:
 

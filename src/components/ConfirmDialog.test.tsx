@@ -52,6 +52,23 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("button", { name: "Removendo..." })).toBeDisabled();
   });
 
+  it("usa o texto pendente informado", () => {
+    render(
+      <ConfirmDialog
+        confirmLabel="Excluir suite"
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+        pending
+        pendingLabel="Excluindo..."
+        title="Excluir suite?"
+      >
+        <p>Esta ação não tem desfazer.</p>
+      </ConfirmDialog>,
+    );
+
+    expect(screen.getByRole("button", { name: "Excluindo..." })).toBeDisabled();
+  });
+
   it("confirma só pelo botão e devolve o foco ao gatilho ao fechar", async () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();

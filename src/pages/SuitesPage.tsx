@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Cluster } from "flyer-react";
 import { createSuite, listSuites } from "../api";
 import { Button } from "../components/Button";
@@ -10,11 +10,25 @@ import { TextField } from "../components/TextField";
 import { useRequest } from "../hooks/useRequest";
 import { useSubmit } from "../hooks/useSubmit";
 
+function readSuiteNotice(state: unknown): string | null {
+  if (
+    typeof state === "object" &&
+    state !== null &&
+    "suiteNotice" in state &&
+    typeof state.suiteNotice === "string"
+  ) {
+    return state.suiteNotice;
+  }
+  return null;
+}
+
 const INVALID_CREATE_RESPONSE =
   "O serviço retornou uma resposta inesperada ao criar a suite. Tente novamente.";
 
 export function SuitesPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [suiteNotice] = useState(() => readSuiteNotice(location.state));
   const suites = useRequest((signal) => listSuites({ signal }));
   const [formOpen, setFormOpen] = useState(false);
   const [name, setName] = useState("");
@@ -24,6 +38,13 @@ export function SuitesPage() {
   const create = useSubmit((trimmedName: string, signal: AbortSignal) =>
     createSuite(trimmedName, { signal }),
   );
+
+  // Limpa o aviso do histórico para ele não voltar ao recarregar a página.
+  useEffect(() => {
+    if (readSuiteNotice(location.state)) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
 
   useEffect(() => {
     if (formOpen) {
@@ -121,6 +142,8 @@ export function SuitesPage() {
             </Button>
           )}
         </div>
+
+        {suiteNotice && <Message live>{suiteNotice}</Message>}
 
         {suites.status === "loading" && (
           <SkeletonList label="Carregando suites..." />

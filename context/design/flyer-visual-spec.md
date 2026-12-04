@@ -104,10 +104,10 @@ Substitui o hero (DS-04). Composição própria do app; não usa `Hero`.
 | Papel | Classe | Exemplos |
 |---|---|---|
 | Ação principal da área | `btn` (ink, texto azul) | Nova suite, Criar suite, Adicionar step, Salvar step, Iniciar comparação, Continuar e comparar AFTER, Ir para suites (no 404 e na nova run sem suites) |
-| Secundária / navegação | `btn btn--quiet` | Cancelar, Executar suite, Voltar para a suite, Ir para suites, Voltar para suites, Atualizar status, Tentar novamente |
+| Secundária / navegação | `btn btn--quiet` | Cancelar, Executar suite, Voltar para a suite, Ir para suites, Voltar para suites, Atualizar status, Tentar novamente, Excluir suite (gatilho no cartão, DS-06) |
 | Ações de linha | `btn btn--quiet btn--sm` (44px) | Subir, Descer, Editar, Remover, Copiar ID |
 | Link de lista | `link-btn` em `Link` | Abrir (lista de suites) |
-| **Destrutiva** | `btn btn-danger` (classe do app) | Só "Remover step", dentro do diálogo |
+| **Destrutiva** | `btn btn-danger` (classe do app) | Só a confirmação dentro do diálogo: "Remover step" e "Excluir suite" (DS-06) |
 
 `btn--accent` não é usado (DS-04: só existia no hero).
 
@@ -119,7 +119,7 @@ Substitui o hero (DS-04). Composição própria do app; não usa `Hero`.
 - Disabled: opacidade 0,55, `cursor: not-allowed`.
 - Altura mínima de 48px, como o `.btn`.
 - Contraste: texto ink sobre `paper` cerca de 16:1, sobre `paper-3` cerca de 15:1. Borda laser sobre `paper` cerca de 5,5:1.
-- Nunca usar fundo vermelho. O "Remover" das linhas da lista continua `btn--quiet btn--sm`.
+- Nunca usar fundo vermelho. O "Remover" das linhas da lista continua `btn--quiet btn--sm`, e o gatilho "Excluir suite" do cartão é `btn--quiet` (DS-06): o estilo destrutivo fica só no botão que confirma.
 
 ### 4.2 Tarjas (D-07)
 
@@ -148,6 +148,8 @@ Mapa por ocorrência:
 
 | Tela | Situação | Tom | Título | Papel |
 |---|---|---|---|---|
+| Suites | Chegada após excluir a suite (DS-06): "Suite “{nome}” excluída." ou "A suite já tinha sido excluída." | accent | — | status |
+| Detalhe da suite | Diálogo "Excluir suite?" com falha, inclusive o `409` (DS-06) | laser | — | alert |
 | Nova run | Suite com 0 steps | ink | "Suite sem steps" | nenhum |
 | Nova run | Aviso de execução real (repete as bases digitadas) | ink | "Execução real" | **nenhum**. O texto muda a cada tecla e não pode ser região viva. |
 | Nova run | Envio pendente (DUAL ou SINGLE) | accent | — | status |
@@ -180,6 +182,7 @@ Todas as telas: cabeçalho de página (3.1) seguido de um ou mais cartões (3.2)
 - **Formulário "Nova suite"** (quando aberto): cartão próprio **antes** do cartão da lista, com `aria-label` "Nova suite"; campo "Nome da suite" com placeholder "Ex.: Checkout"; botões "Criar suite" (`btn`; "Criando..." enquanto pendente) e "Cancelar" (`btn--quiet`). O foco vai ao campo ao abrir.
 - **Cartão da lista:** cabeçalho de seção com h2 "Suas suites" e, à direita, **"Nova suite" (`btn`)**, escondida enquanto o formulário estiver aberto. É a única ocorrência do botão.
   - Lista `<ol>` de itens em caixa (3.2). Cada item em grade `minmax(0,1fr) auto`, alinhado ao centro: h3 com o nome da suite (`--text-md`, peso 600, `overflow-wrap: anywhere`) e `Link` "Abrir" (`link-btn`, `aria-label` "Abrir suite {nome}", alvo de 44px).
+- **Aviso de exclusão (DS-06):** ao chegar de uma exclusão no detalhe, `Notice` accent com `role="status"` logo abaixo do cabeçalho da seção "Suas suites", antes do skeleton, do vazio ou da lista: "Suite “{nome}” excluída." ou "A suite já tinha sido excluída.". Sem título e sem botão de fechar; fica até sair da página e não volta ao recarregar. Os itens da lista **não** têm ação de excluir.
 - **Vazio (D1):** `Notice` accent "Ainda não há suites. Use “Nova suite” para criar a primeira." **sem** botão próprio. A ação fica só no cabeçalho da seção.
 - **Carregando:** skeleton (seção 6), 3 linhas. **Erro:** `Notice` laser com "Tentar novamente" dentro.
 
@@ -208,7 +211,8 @@ Todas as telas: cabeçalho de página (3.1) seguido de um ou mais cartões (3.2)
   - a nota sobre extractors em `field__hint`;
   - botões "Salvar step" (`btn`) e "Cancelar" (`btn--quiet`).
   - Erros de campo: `field__error` (laser), com `aria-invalid` e `aria-describedby`.
-- **Diálogo de remoção:** seção 8.
+- **Cartão "Excluir suite" (DS-06):** último cartão da tela, depois do cartão "Steps", só com a suite carregada (`aria-labelledby` no h2). Cabeçalho de seção com h2 "Excluir suite" (sem ações à direita); `<p>` "Apaga a suite com os steps, as runs e os resultados. Não tem desfazer."; botão "Excluir suite" (`btn btn--quiet`), abaixo do texto. Sem cor laser no cartão nem no gatilho.
+- **Diálogos de remoção de step e de exclusão de suite:** seção 8.
 
 ### 5.3 Nova run — `/runs/new`
 
@@ -293,6 +297,18 @@ Todas as telas: cabeçalho de página (3.1) seguido de um ou mais cartões (3.2)
   - ao fechar, o foco volta ao gatilho; se o gatilho não existir mais, vai para o h1 da página.
 - **Pendente:** "Removendo..." e os dois botões desabilitados.
 
+**Variante "Excluir suite?" (DS-06):** mesmo componente, moldura, foco e teclado.
+
+- Título "Excluir suite?".
+- Corpo em `--color-ink-2`, dois parágrafos:
+  1. o nome da suite em `<strong>` com `overflow-wrap: anywhere` (classe `break-any`), seguido de " ({n} step)" ou " ({n} steps)" só se os steps carregaram;
+  2. "Os steps, as runs (inclusive as aguardando continuação) e os resultados desta suite também serão excluídos. Esta ação não tem desfazer.".
+- Ações: "Cancelar" (`btn btn--quiet`) e "Excluir suite" (`btn btn-danger`). Não há campo para digitar o nome.
+- Pendente: "Excluindo..." e os dois botões desabilitados (o componente recebe o rótulo pendente por prop, `pendingLabel`, com padrão "Removendo...").
+- Erro no corpo: `Notice` laser com `role="alert"`; no `409`, o texto "Esta suite tem uma run em andamento. Aguarde a run terminar e tente de novo. Nada foi excluído.".
+- Em sucesso (`204`) ou `404`, o diálogo fecha com a navegação para `/suites`; como o gatilho deixou de existir, o foco vai para o h1 "Suites".
+- Limitação aceita (vale para os dois diálogos): quando o pedido falha, o foco fica no `body`, porque o botão focado foi desabilitado durante o envio.
+
 ## 9. Fonte
 
 - Archivo pelo Google Fonts, com os eixos `wdth` 62–125 e `wght` 300–900, mas só os pesos 300/400/600 são usados.
@@ -309,7 +325,7 @@ Validar em **360px** e **1280px** de largura.
 - [ ] Todo controle tem anel de foco visível (`--color-focus`), inclusive a marca, os cartões de modo, as regiões roláveis do diff e os botões dentro do diálogo e dos avisos.
 - [ ] Os alvos de toque têm 44px ou mais (`btn--sm`, `link-btn`, `topbar__link`, marca, cartões de modo).
 - [ ] As bordas de campo usam o `--color-rule-strong` sobrescrito (≥ 3:1 sobre `paper-2`). Os textos seguem a tabela 2.1, e `--color-accent` não aparece como texto.
-- [ ] Hierarquia de títulos: um h1 (cabeçalho de página), h2 nos cartões ("Suas suites", "Steps", "Detalhes da run", "Resultados"), h3 nos itens (suites, steps, diffs, título do StepForm). Nenhum nível pulado.
+- [ ] Hierarquia de títulos: um h1 (cabeçalho de página), h2 nos cartões ("Suas suites", "Steps", "Excluir suite", "Detalhes da run", "Resultados"), h3 nos itens (suites, steps, diffs, título do StepForm). Nenhum nível pulado.
 - [ ] Tarjas, estados (inclusive "Concluída" x "Falhou", que têm a mesma cor), "Body igual/diferente" e o modo selecionado são legíveis como texto, sem depender de cor.
 - [ ] O aviso "Execução real" não é região viva. "ID copiado" e a falha de cópia são anunciados.
 - [ ] Não há hero, lasers, faixa nem eyebrow em nenhuma tela.

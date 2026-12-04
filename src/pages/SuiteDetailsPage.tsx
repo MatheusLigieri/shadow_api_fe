@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
+  ApiRequestError,
   deleteStep,
+  deleteSuite,
   getSuite,
   listSteps,
   updateStep,
@@ -23,8 +25,12 @@ type FormState =
   | { mode: "new" }
   | { mode: "edit"; step: Step };
 
+const SUITE_CONFLICT_MESSAGE =
+  "Esta suite tem uma run em andamento. Aguarde a run terminar e tente de novo. Nada foi excluído.";
+
 export function SuiteDetailsPage() {
   const { suiteId = "" } = useParams();
+  const navigate = useNavigate();
   const suite = useRequest((signal) => getSuite(suiteId, { signal }), [suiteId]);
   const stepsRequest = useRequest(
     (signal) => listSteps(suiteId, { signal }),
@@ -40,6 +46,19 @@ export function SuiteDetailsPage() {
     await deleteStep(id, { signal });
     return true;
   });
+  const [confirmingSuiteDelete, setConfirmingSuiteDelete] = useState(false);
+  // 404 significa que a suite já não existe: tratado como exclusão concluída.
+  const removeSuite = useSubmit(async (id: string, signal: AbortSignal) => {
+    try {
+      await deleteSuite(id, { signal });
+      return "deleted" as const;
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.isNotFound) {
+        return "missing" as const;
+      }
+      throw error;
+    }
+  });
 
   useEffect(() => {
     if (stepsRequest.status === "success") {
@@ -51,6 +70,7 @@ export function SuiteDetailsPage() {
     setForm({ mode: "closed" });
     setRemoving(null);
     setListError(null);
+    setConfirmingSuiteDelete(false);
   }, [suiteId]);
 
   const sorted = sortSteps(steps);
@@ -78,6 +98,19 @@ export function SuiteDetailsPage() {
       setRemoving(null);
       setListError(null);
     }
+  }
+
+  async function handleConfirmSuiteDelete() {
+    const name = suite.data?.name ?? "";
+    const result = await removeSuite.submit(suiteId);
+    if (!result) {
+      return;
+    }
+    const suiteNotice =
+      result === "deleted"
+        ? `Suite “${name}” excluída.`
+        : "A suite já tinha sido excluída.";
+    navigate("/suites", { replace: true, state: { suiteNotice } });
   }
 
   async function move(index: number, direction: -1 | 1) {
@@ -302,6 +335,53 @@ export function SuiteDetailsPage() {
           </div>
         )}
       </section>
+
+      <section aria-labelledby="delete-suite-title" className="surface">
+        <div className="surface__head">
+          <h2 id="delete-suite-title">Excluir suite</h2>
+        </div>
+        <p>
+          Apaga a suite com os steps, as runs e os resultados. Não tem desfazer.
+        </p>
+        <Button
+          onClick={() => {
+            removeSuite.clearError();
+            setConfirmingSuiteDelete(true);
+          }}
+          type="button"
+          variant="secondary"
+        >
+          Excluir suite
+        </Button>
+      </section>
+
+      {confirmingSuiteDelete && (
+        <ConfirmDialog
+          confirmLabel="Excluir suite"
+          error={
+            removeSuite.error?.kind === "http" &&
+            removeSuite.error.status === 409
+              ? SUITE_CONFLICT_MESSAGE
+              : removeSuite.error?.message
+          }
+          onCancel={() => setConfirmingSuiteDelete(false)}
+          onConfirm={handleConfirmSuiteDelete}
+          pending={removeSuite.pending}
+          pendingLabel="Excluindo..."
+          title="Excluir suite?"
+        >
+          <p>
+            <strong className="break-any">{suite.data?.name}</strong>
+            {stepsRequest.status === "success" &&
+              ` (${steps.length} ${steps.length === 1 ? "step" : "steps"})`}
+          </p>
+          <p>
+            Os steps, as runs (inclusive as aguardando continuação) e os
+            resultados desta suite também serão excluídos. Esta ação não tem
+            desfazer.
+          </p>
+        </ConfirmDialog>
+      )}
 
       {removing && (
         <ConfirmDialog

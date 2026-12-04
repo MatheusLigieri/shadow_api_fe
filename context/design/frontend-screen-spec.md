@@ -87,6 +87,7 @@ Base URL local documentada: `http://localhost:8080`. Centralizar a base URL em c
 | `listSuites()` | `GET /suites` | `200`, lista ou `null` | Tela de suites |
 | `createSuite(name)` | `POST /suites`, JSON `{ name }` | `201 Suite` | Criar e navegar para suite retornada |
 | `getSuite(id)` | `GET /suites/{id}` | `200 Suite`; `404` | Cabeçalho da tela de edição |
+| `deleteSuite(id)` | `DELETE /suites/{id}`, sem body | `204 No Content`; `404` se não existe; `409` se alguma run da suite está `RUNNING` (nada é apagado) | Excluir suite no detalhe (DS-06); não tentar parsear body. Rota ainda só na branch `feat/delete-suite` do backend |
 | `listSteps(suiteId)` | `GET /suites/{suiteId}/steps` | `200`, lista ou `null` | Editor e rótulos dos diffs |
 | `createStep(suiteId, input)` | `POST /suites/{suiteId}/steps`, JSON StepInput | `201 Step` | Adicionar chamada |
 | `updateStep(id, input)` | `PUT /steps/{id}`, JSON StepInput completo | `200 Step` | Salvar alterações e ordem |
@@ -129,7 +130,9 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 **Regras:**
 
 - Tratar `null` como coleção vazia.
-- Não adicionar controles de busca, paginação, edição/renomeação ou exclusão de suite: não há suporte no contrato listado.
+- Não adicionar controles de busca, paginação ou edição/renomeação de suite: não há suporte no contrato listado.
+- A lista **não** tem ação de excluir; a exclusão fica só no detalhe da suite (§3.2, DS-06, decisão do usuário).
+- Aviso de exclusão (DS-06): ao chegar de uma exclusão no detalhe, a lista mostra no topo do cartão “Suas suites”, antes dos itens, um aviso informativo com `role="status"`: “Suite “{nome}” excluída.” (após `204`) ou “A suite já tinha sido excluída.” (após `404`). O aviso vem no estado da navegação, que é limpo em seguida: recarregar a página não o mostra de novo. Ele fica visível até o usuário sair da página (limitação aceita: não some sozinho e não tem botão de fechar).
 - Bloquear submissão de nome vazio no cliente e apresentar falha de API junto ao formulário.
 
 ### 3.2 Detalhe e editor — `/suites/:suiteId`
@@ -143,6 +146,18 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 - Ação para adicionar step; seleção de item abre o formulário de edição.
 - Remover requer confirmação e usa `DELETE /steps/{id}`; o `204` encerra a ação sem parsear JSON. No diálogo, o botão “Remover step” usa estilo destrutivo próprio: contorno vermelho (laser) de 2 px, texto claro, sem preenchimento vermelho, contraste AA e foco visível, distinto do botão primário (DS-02, revisto na DS-03; detalhes em [flyer-visual-spec.md](./flyer-visual-spec.md) §4.1). O diálogo não tem botão de fechar (X) e não fecha no clique fora; “Cancelar” recebe o foco inicial.
 - Exibir estado vazio quando a lista vier vazia/nula.
+
+**Excluir suite (DS-06, implementado na FE-14):**
+
+- **Gatilho:** só no detalhe, num cartão próprio, o último da tela, depois do cartão de steps: h2 “Excluir suite”, a frase “Apaga a suite com os steps, as runs e os resultados. Não tem desfazer.” e o botão “Excluir suite” (secundário, não destrutivo; o estilo destrutivo fica só no diálogo). Aparece quando a suite carregou, mesmo que os steps estejam carregando ou com erro. Não aparece nos estados de suite carregando, não encontrada ou com erro.
+- **Confirmação:** diálogo “Excluir suite?”. Corpo: o nome da suite em negrito (quebra se for longo) seguido de “({n} step)”/“({n} steps)” só se os steps carregaram; depois “Os steps, as runs (inclusive as aguardando continuação) e os resultados desta suite também serão excluídos. Esta ação não tem desfazer.”. Ações “Cancelar” e “Excluir suite” (destrutivo, igual a “Remover step”). Não pede para digitar o nome. Mesmas regras de foco e teclado do diálogo de remover step (sem X, não fecha no clique fora, foco inicial em “Cancelar”, Esc cancela, Enter não confirma implicitamente).
+- **Pendente:** o botão mostra “Excluindo...” e os dois botões ficam desabilitados; Esc é ignorado.
+- **`204`:** navega para `/suites` substituindo a entrada do histórico (voltar não reabre a suite apagada) e mostra “Suite “{nome}” excluída.” na lista (§3.1). O foco vai para o h1 “Suites”.
+- **`404`:** a suite já não existia (por exemplo, apagada em outra aba). Tratado como exclusão concluída: navega para `/suites` (substituindo o histórico) com o aviso informativo “A suite já tinha sido excluída.”. É uma exceção à regra geral de não redirecionar em `404` de ação (§3.7).
+- **`409`:** o diálogo continua aberto e mostra, com `role="alert"`: “Esta suite tem uma run em andamento. Aguarde a run terminar e tente de novo. Nada foi excluído.”. O texto do backend (em inglês) não é exibido. O usuário pode tentar de novo ou cancelar.
+- **5xx, rede e outros erros:** o diálogo continua aberto com a mensagem segura genérica do cliente (sem URL, stack ou corpo bruto); a suite não sai da tela.
+- **Runs da suite apagada:** passam a responder `404` em `GET /runs/{id}` e caem no estado “Run não encontrada” já existente (§3.4), sem texto novo.
+- **Limitação aceita:** quando o pedido falha e o diálogo mostra o erro, o foco fica no `body` (o botão focado foi desabilitado durante o envio), e não num controle do diálogo. É o mesmo comportamento do diálogo de remover step.
 
 **Formulário de StepInput completo:**
 
@@ -273,7 +288,7 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 
 - Configurar como rota fallback do roteador frontend; não criar chamada para endpoint `/404`.
 - Para `GET /suites/{id}` ou `GET /runs/{id}` que responda `404`, apresentar estado de recurso não encontrado no contexto da tela (com retorno para suites). Pode compartilhar o visual, mas deve preservar a causa e não tratar a URL como rota cliente desconhecida.
-- Para `404` ao submeter uma ação, manter formulário/contexto e mostrar erro recuperável apropriado; não redirecionar cegamente para o fallback.
+- Para `404` ao submeter uma ação, manter formulário/contexto e mostrar erro recuperável apropriado; não redirecionar cegamente para o fallback. Exceção: `404` em `DELETE /suites/{id}` significa que a suite já não existe e leva à lista de suites com aviso informativo (§3.2, DS-06).
 - Não incluir status HTTP, stack trace, URL interna ou payload bruto na mensagem de usuário. Exceção: o `error` de uma run `FAILED`, que é dado de resposta `2xx` (seção 3.4).
 
 **Critério de aceite:** rota cliente desconhecida renderiza o fallback e oferece navegação para `/suites`; suite/run inexistente é explicada como recurso ausente, sem crash ou perda de saída.
@@ -309,3 +324,4 @@ Itens abaixo devem ser isolados para não exigir uma implementação inventada:
 - Listas nulas, `204`, erros JSON e erros não JSON não causam tela de sucesso falsa nem crash de parse.
 - Estados de loading, vazio, erro, not-found e `WAITING_USER` são visíveis e recuperáveis conforme o fluxo.
 - Run `FAILED` (DS-05) é exibida como estado final válido, com o aviso de falha, o `error` quando houver, os diffs parciais e só as ações de saída.
+- Excluir suite (DS-06) só acontece após confirmação no detalhe; `204` e `404` levam à lista com aviso, e `409` mantém o diálogo aberto sem excluir nada.

@@ -6,6 +6,7 @@ import { Message } from "./Message";
 interface ConfirmDialogProps {
   title: string;
   confirmLabel: string;
+  pendingLabel?: string;
   pending?: boolean;
   error?: string;
   children: ReactNode;
@@ -17,6 +18,7 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({
   title,
   confirmLabel,
+  pendingLabel = "Removendo...",
   pending = false,
   error,
   children,
@@ -95,7 +97,7 @@ export function ConfirmDialog({
           type="button"
           variant="danger"
         >
-          {pending ? "Removendo..." : confirmLabel}
+          {pending ? pendingLabel : confirmLabel}
         </Button>
       </Cluster>
     </dialog>
