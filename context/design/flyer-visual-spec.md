@@ -64,6 +64,7 @@ Substituem a tabela de densidade da DS-03 (seções de 56/48/32 px, hero e `Stat
 | h1 da página | `--text-2xl` | `--text-3xl` |
 | h2 do cabeçalho de seção | `--text-xl` | `--text-xl` |
 | h3 de item (suite, step, diff, StepForm) | `--text-md`, peso 600 | idem |
+| h4 de bloco do diff ("O que mudou", "Respostas", DS-07) | `--text-sm`, peso 600, `--color-ink-2` | idem |
 
 ## 3. Estrutura comum (AppLayout)
 
@@ -125,14 +126,28 @@ Substitui o hero (DS-04). Composição própria do app; não usa `Hero`.
 
 | Dado | Valor | Tarja | Texto exato |
 |---|---|---|---|
-| `passed` | `true` | `tarja tarja--outline` | Body igual |
-| `passed` | `false` | `tarja` (ink, sólida) | Body diferente |
+| `passed` | `true` | `tarja tarja--outline` | Status e body iguais (DS-07) |
+| `passed` | `false` | `tarja` (ink, sólida) | Status ou body diferente (DS-07) |
+| `passed`, diff sem `comparison` (backend antigo) | `true` / `false` | outline / ink | Body igual / Body diferente |
 | `status` | `RUNNING` | `tarja tarja--outline` | Em andamento |
 | `status` | `WAITING_USER` | `tarja tarja--accent` | Aguardando intervenção |
 | `status` | `COMPLETED` | `tarja` (ink, sólida) | Concluída |
 | `status` | `FAILED` | `tarja` (ink, sólida) | Falhou |
 
 O texto da tarja sempre fica visível, e a cor nunca é o único indicador. Nenhuma tarja usa laser ou vermelho. COMPLETED e FAILED têm a mesma tarja ink; o texto as diferencia, e a falha ganha o aviso laser da 4.3 (DS-05).
+
+**Indicadores de comparação (DS-07):** classe própria do app (`.compare-flag`), não é `Tarja`. Três por card (Status, Headers, Body), num `dl` em linha (`flex-wrap`, gap 8px). Cada indicador é um par `dt`/`dd` numa pílula de altura mínima 28px, padding 2px 10px, raio `--radius-card`, `--text-sm`:
+
+| Valor | Texto do `dd` | Glifo (`aria-hidden`, antes do texto) | Estilo |
+|---|---|---|---|
+| `same` | igual | = | borda 1px `--color-rule-strong`, fundo transparente, texto `--color-ink-2` |
+| `diff` | diferente | ≠ | fundo `--color-ink`, texto `--color-paper` (como a tarja ink), peso 600 |
+| `unknown` | sem dados | ? | borda 1px **tracejada** `--color-rule-strong`, texto `--color-muted` |
+
+- `dt` (Status, Headers, Body) em peso 600 dentro da pílula, seguido de ":"; o `dd` vem na mesma linha.
+- No Status, o `dd` traz os códigos quando os dois lados existem: "igual (200)", "diferente (200 → 500)"; códigos em mono.
+- Texto, glifo e estilo (sólido, contorno, tracejado) distinguem os três valores; a cor nunca é a única pista. Sem laser e sem vermelho.
+- No índice do topo (5.4), os mesmos indicadores em versão compacta (sem os códigos de status).
 
 ### 4.3 Avisos (D-08)
 
@@ -162,6 +177,10 @@ Mapa por ocorrência:
 | Run | Run em FAILED (DS-05) | laser | "Execução falhou" | alert |
 | Resultados | Steps não carregaram (fallback de ID) | ink | "Steps indisponíveis" | nenhum |
 | Resultados | Sem entradas de diff (COMPLETED ou FAILED) | accent | — | nenhum |
+| Listas | Vazio (suites, steps, seletor de suites) | accent | — | nenhum |
+| Telas | Erro de carregamento (com "Tentar novamente" dentro) | laser | — | alert |
+
+As notas dos resultados (FAILED parcial, semântica de `passed`, headers ignorados, body grande, truncamento, `null`) são parágrafos `p.results-note` / `p.diff__note` (`--text-sm`, `--color-muted`), não `Notice` (DS-07).
 
 **Aviso de run FAILED (DS-05):** usa o `Notice` do flyer direto (não o `Message` do app, que envolve o conteúdo num único `<p>` e não comporta o bloco do erro). Conteúdo, em ordem:
 
@@ -169,8 +188,6 @@ Mapa por ocorrência:
 - só se `error` vier como string não vazia: `<p>` "Detalhe técnico informado pelo serviço:" e `pre.run-error.mono` com o texto cru (como texto, nunca HTML), `--text-sm`, margem superior 8px, `white-space: pre-wrap` e `overflow-wrap: anywhere`. Sem fundo próprio nem vermelho: herda o fundo do `Notice`.
 - Exceção registrada: a regra "erros 5xx e de rede não expõem URL, stack nem corpo bruto" vale para erros HTTP do cliente. O `error` da run é dado de uma resposta 2xx do contrato e é exibido como veio, inclusive com URL.
 - Limitações aceitas: o `role="alert"` também anuncia ao abrir uma run FAILED antiga (não só na transição); o `pre` não tem altura máxima nem rolagem própria, então um erro longo alonga o cartão.
-| Listas | Vazio (suites, steps, seletor de suites) | accent | — | nenhum |
-| Telas | Erro de carregamento (com "Tentar novamente" dentro) | laser | — | alert |
 
 ## 5. Telas
 
@@ -240,16 +257,18 @@ Todas as telas: cabeçalho de página (3.1) seguido de um ou mais cartões (3.2)
   2. Metadados em `dl` (seção 7), na ordem: Modo, Estado ("Falhou" em FAILED), Suite (link mono para `/suites/:suite_id`), Criada em, e Base A/Base B (DUAL) ou Base (SINGLE, ocupando as 2 colunas), valores de base em mono.
   3. Avisos e ações por estado (tabela 4.3). "Continuar e comparar AFTER" (`btn`) aparece abaixo do aviso "Intervenção externa" e dos avisos de falha/pendência. Em FAILED, o aviso "Execução falhou" fica aqui, antes dos resultados, e não há ação de estado.
   4. **Resultados** (em COMPLETED e em FAILED, DS-05), dentro do mesmo cartão, separados do bloco anterior por `border-top: 1px solid var(--color-rule)` e 24px de espaço: h2 "Resultados" (`--text-xl`) e:
-     - **resumo em uma linha de texto** (D4) num `p.results-summary`, `--color-ink-2` no tamanho de texto base (implementação da FE-12, registrada na DS-05): "{n} entrada(s) · {igual} com body igual · {diferente} com body diferente" (concordância: "1 entrada", "3 entradas"). Sem `Stats`;
-     - só em FAILED, logo após o resumo, nota (`p.results-note`): "A execução falhou antes de concluir todos os steps; estes são apenas os resultados registrados até a falha.";
-     - nota (`--text-sm`, `--color-muted`): "“Body igual/diferente” compara apenas o corpo da resposta; não indica status HTTP nem sucesso de negócio.";
-     - no DUAL, uma vez: "Em DUAL, before/after são os lados informados pelo backend; a correspondência com as bases A e B ainda não foi confirmada.";
-     - lista de diffs em caixas, **todos abertos** (D-12), num `ul.diff-list` sem marcadores (gap 12px). Cada diff é um `li.diff` em caixa (fundo `--color-paper`, fio `--color-rule`, raio `--radius-card`, padding 16px, gap interno 16px; a FE-12 usou `li` no lugar de `<article>`, registrado na DS-05) com:
-       - cabeçalho com h3 (método e path, como na linha de step; ou "Carregando step…" enquanto os steps carregam, D3; ou "Step {8 primeiros caracteres}…" em mono, com `title` igual ao ID, se não houver correspondência ou os steps falharem) e a tarja de `passed` à direita;
-       - `summary` em `--color-ink-2`;
-       - bloco de diff (seção 7);
-       - deltas em `dl` simples de 2 colunas acima de 40rem (sem caixas internas): "Δ latência (B − A)" / "Δ bytes (B − A)" no DUAL e "(AFTER − BEFORE)" no SINGLE; valor em mono, `tabular-nums`, com sinal (+, −, 0).
-     - Carregando: skeleton de 3 linhas. Erro: `Notice` laser com "Tentar novamente" dentro. Vazio: `Notice` accent, com "A API não retornou entradas de diff para esta run." (COMPLETED) ou "Nenhuma comparação foi registrada antes da falha." (FAILED).
+     Textos, regras e degradação em [frontend-screen-spec.md](./frontend-screen-spec.md) §3.5 (DS-07). Aparência, em ordem:
+     - **resumo** em `p.results-summary` (`--text-sm`, `--color-ink-2`): "{n} step(s) · {p} com status e body iguais · {f} com status ou body diferente". Logo abaixo, em `p.results-summary` também, a linha de detalhe por dimensão ("Status diferente em 1 step · Headers diferentes em 2 steps · …"), só com contagens maiores que zero. Sem `Stats`;
+     - notas em `p.results-note` (`--text-sm`, `--color-muted`), nesta ordem: FAILED parcial (só em FAILED), semântica de `passed`, headers ignorados (só se houver headers). Sai a nota de correspondência do DUAL;
+     - aviso "Steps indisponíveis" (4.3), quando for o caso;
+     - **índice** (`nav` com `aria-label` "Índice dos resultados"): `ol` sem marcadores, cada linha com padding 8px 0 e fio inferior `--color-rule` (a última sem fio). Linha em grade `minmax(0,1fr) auto` acima de 40rem; até 40rem, o link numa linha e os indicadores compactos (4.2) na de baixo. O link (`link-btn`, alvo ≥ 44px, `overflow-wrap: anywhere`) tem "Posição {n} · " em `--color-muted`, o método em `--color-accent-soft` e o path em mono. Ativar o link rola até o card (`scroll-margin-top: 16px`) e leva o foco ao h3 do card (`tabindex="-1"`, anel de foco global). Sem filtro;
+     - Limitação aceita (FE-15): o h3 focado pelo índice fica cerca de 129 px abaixo do topo da janela (`scroll-padding-top` do flyer somado ao `scroll-margin-top`);
+     - **lista de cards** num `ul.diff-list` sem marcadores (gap 12px), ordenada de forma estável por `position` (itens sem step correspondente no fim; frontend-screen-spec §3.5). Cada card é um `li.diff` em caixa (fundo `--color-paper`, fio `--color-rule`, raio `--radius-card`, padding 16px, gap interno 16px):
+       - **cabeçalho**: h3 em grade `minmax(0,1fr) auto` (empilha até 40rem) com "Posição {n}" (`--text-sm`, `--color-muted`, em linha própria acima do método e path), método (`--color-accent-soft`) e path em mono `overflow-wrap: anywhere`; ou "Carregando step…" (D3); ou "Step {8 primeiros caracteres}…" em mono com `title` igual ao ID. À direita, a tarja de `passed` (4.2);
+       - **indicadores** Status/Headers/Body (4.2);
+       - **"O que mudou"** (h4) e **"Respostas"** (h4): seção 7;
+       - **deltas** em `dl` simples de 2 colunas acima de 40rem (sem caixas internas): "Δ latência (B − A)" / "Δ bytes (B − A)" no DUAL e "(AFTER − BEFORE)" no SINGLE; valor em mono, `tabular-nums`, com sinal (+, −, 0).
+     - Carregando: skeleton de 3 linhas. Erro: `Notice` laser com "Tentar novamente" dentro. Vazio: `Notice` accent, com "A API não retornou entradas de diff para esta run." (COMPLETED) ou "Nenhuma comparação foi registrada antes da falha." (FAILED), sem índice.
   5. **Rodapé do cartão:** "Voltar para a suite" e "Ir para suites" (`btn--quiet`). Em FAILED são as únicas ações: sem "Atualizar status", sem "Continuar" e sem atalho de nova run.
 - **Meta de rolagem em 360px:** na run SINGLE em WAITING_USER, o topo do botão "Continuar e comparar AFTER" fica a **até cerca de 960px** do topo da página (medido sem a Archivo, que é o pior caso). A implementação (FE-12) mediu cerca de 998px, aceito pelo usuário.
 - **Pares lado a lado (implementação da FE-12, registrada na DS-05):** em **todas** as larguras, inclusive até 40rem, os pares **Modo/Estado** e **Base A/Base B** (DUAL) do `dl` ficam lado a lado (`.meta-grid__half`), mantendo a ordem de leitura. Até 40rem, Suite, Criada em e Base (SINGLE) ocupam a linha inteira; acima de 40rem, Suite e Criada em dividem uma linha e Base (SINGLE) continua na linha inteira (`.meta-grid__wide`).
@@ -270,13 +289,28 @@ Todas as telas: cabeçalho de página (3.1) seguido de um ou mais cartões (3.2)
 ## 7. Diff, metadados e listas de definição
 
 - **`dl` de metadados** (run e resumo da nova run): grade de **2 colunas acima de 40rem** e 1 coluna até 40rem (salvo os pares lado a lado da run, 5.4), gap 12px. Cada par `dt`/`dd` fica numa caixa (3.2, padding 16px). `dt` em `--text-sm`, peso 600, `--color-accent-soft`, caixa normal, **sem `uppercase`**. `dd` em `--color-ink`, margem superior 4px, `overflow-wrap: anywhere`.
-- **Lista de mudanças** (`diff_json` reconhecido):
-  - contêiner com `max-height: 20rem`, `overflow: auto`, `tabindex="0"`, `role="region"`, `aria-label` "Mudanças de {método path ou Step id}", e foco com o anel global;
+**Rótulos dos lados (DS-07):** "Base A"/"Base B" no DUAL e "BEFORE"/"AFTER" no SINGLE, pelo `mode` da run, **exatamente nessa caixa**, sem `text-transform`. Sai o "before"/"after" minúsculo do DUAL.
+
+- **"O que mudou"** (h4, 2.2). Abaixo dele, até três grupos, cada um com um rótulo `p.diff__group` (`--text-sm`, peso 600, `--color-ink-2`) "Status", "Headers" ou "Body":
+  - **Status:** uma linha "Base A **200** → Base B **500**" (códigos em mono, peso 600);
+  - **Headers** e **Body:** mesma lista de mudanças. O nome do header ou o path fica em mono `--text-sm`, `--color-accent-soft`. Valor `null` de header aparece como "(ausente)" em itálico `--color-muted`; `null` de body aparece como `null` em mono, com a nota "null pode indicar valor nulo ou chave ausente naquele lado." (`p.diff__note`) uma vez abaixo da lista;
+  - **Body em texto** (`$.body`): só a nota "O body em texto (não JSON) é diferente entre os lados. Compare em “Respostas”." (`p.diff__note`), salvo sem respostas disponíveis (spec §3.5);
+  - **Sem nenhuma diferença:** "Nenhuma diferença registrada." (`--text-sm`, `--color-muted`).
+- **Lista de mudanças** (headers e body):
+  - contêiner com `max-height: 20rem`, `overflow: auto`, `tabindex="0"`, `role="region"`, `aria-label` "Mudanças de headers de {método path ou Step id}" / "Mudanças de body de {…}", e foco com o anel global;
   - cada mudança em caixa com fundo `--color-paper-2` (contraste com o diff, que é `--color-paper`), fio `--color-rule`, padding 12px, separadas por 8px;
-  - path em mono `--text-sm`, `--color-accent-soft`;
-  - `dl` de 2 colunas acima de 40rem, com os rótulos "BEFORE"/"AFTER" (SINGLE) ou "before"/"after" (DUAL), **exatamente nessa caixa**, em `--text-sm`, peso 600, `--color-muted`, sem `text-transform`;
-  - valores em mono, `--color-ink`, `overflow-wrap: anywhere`.
-- **Sem mudanças:** "Nenhuma mudança registrada." (`--text-sm`, `--color-muted`).
+  - `dl` de 2 colunas acima de 40rem (1 coluna até 40rem) com os rótulos dos lados em `--text-sm`, peso 600, `--color-muted`;
+  - valores em mono, `--color-ink`, `overflow-wrap: anywhere`, `white-space: pre-wrap`.
+- **"Respostas"** (h4) com o botão "Mostrar respostas"/"Ocultar respostas" (`btn btn--quiet btn--sm`, `aria-expanded`, `aria-controls`) à direita do h4, só nos cards sem nenhuma diferença; nesses cards o conteúdo começa recolhido (`hidden`). Nos demais, sem botão e sempre aberto.
+  - **Colunas:** grade de 2 colunas iguais (`minmax(0,1fr) minmax(0,1fr)`, gap 16px) **acima de 60rem**; até 60rem, 1 coluna, com o lado A (ou BEFORE) antes. Sem abas. Cada coluna é uma caixa com fundo `--color-paper-2`, fio `--color-rule`, raio `--radius-card`, padding 12px, gap interno 12px.
+  - **Título da coluna:** `p` em peso 600, `--color-ink`, com `id` usado no `aria-labelledby` das regiões da coluna (não é heading, para não chegar a h5).
+  - **Status e métricas:** `dl` em linha (`flex-wrap`, gap 4px 16px): "Status" com o código em mono peso 600; "Latência" "{n} ms"; "Tamanho" "{n} bytes"; valores `tabular-nums`. Com `comparison.status = diff`, o código ganha o marcador de diferença (abaixo).
+  - **Headers:** `dl` de uma linha por header (nome em mono `--color-accent-soft`, valor em mono `--color-ink`, `overflow-wrap: anywhere`), `max-height: 12rem`, `overflow: auto`, região com `tabindex="0"` e `aria-label` "Headers de {lado} de {método path}". Textos vazios: "Headers não registrados nesta run." / "Nenhum header." (`--text-sm`, `--color-muted`).
+  - **Body:** `pre` mono `--text-sm`, fundo `--color-paper`, fio `--color-rule`, padding 12px 0, `max-height: 24rem`, `overflow: auto`, `tabindex="0"`, `role="region"`, `aria-label` "Body de {lado} de {método path}". Cada linha é um bloco com padding 0 12px 0 28px. JSON formatado com 2 espaços; JSON e texto com `white-space: pre-wrap` e `overflow-wrap: anywhere` (só rolagem vertical, nunca horizontal da página). O texto não JSON vem precedido do rótulo "Body em texto (não JSON)" (`--text-sm`, `--color-muted`). Body vazio: "(vazio)".
+  - **Marcador de diferença** (linha do body, header de `header_changes`, código de status): fundo `--color-paper-3`, `border-left: 3px solid var(--color-accent-soft)` e o glifo "≠" (`--color-accent-soft`, `aria-hidden`) na margem esquerda de 28px (no header e no status, antes do nome/código). Nunca laser, nunca só cor. No body em texto diferente, o bloco inteiro recebe a borda e o fundo.
+  - **Notas da coluna** (`p.diff__note`): "Body grande (mais de 200 KB): exibido sem formatação e sem destaque das diferenças." e "O serviço guarda até 1 MiB do body; o conteúdo exibido pode estar truncado.", acima do `pre`.
+  - **Lado `null`:** a coluna mostra só o título e "Resposta não registrada." (`--text-sm`, `--color-muted`). Sem as respostas no diff: no lugar das colunas, "As respostas completas não foram informadas pelo serviço.".
+- **Degradação sem `comparison`:** `summary` em `p.diff__summary` (`--text-sm`, `--color-ink-2`, `lang="en"`) com o prefixo "Resumo do serviço:" em português (fora do `lang`).
 - **Conteúdo bruto ou JSON não reconhecido:**
   - rótulo em `--text-sm`, `--color-muted`: "Conteúdo não formatado (JSON inválido)." ou "Formato de diff não reconhecido; exibindo JSON.". Sem âmbar.
   - O conteúdo vai num `<pre>` em mono `--text-sm`, fundo `--color-paper-2`, `border-left: 4px solid var(--color-rule-strong)`, padding 12px 16px, `white-space: pre-wrap`, `overflow-wrap: anywhere`, `max-height: 20rem`, `overflow: auto`, `tabindex="0"`, `role="region"` e `aria-label` "Conteúdo bruto do diff".
@@ -325,8 +359,9 @@ Validar em **360px** e **1280px** de largura.
 - [ ] Todo controle tem anel de foco visível (`--color-focus`), inclusive a marca, os cartões de modo, as regiões roláveis do diff e os botões dentro do diálogo e dos avisos.
 - [ ] Os alvos de toque têm 44px ou mais (`btn--sm`, `link-btn`, `topbar__link`, marca, cartões de modo).
 - [ ] As bordas de campo usam o `--color-rule-strong` sobrescrito (≥ 3:1 sobre `paper-2`). Os textos seguem a tabela 2.1, e `--color-accent` não aparece como texto.
-- [ ] Hierarquia de títulos: um h1 (cabeçalho de página), h2 nos cartões ("Suas suites", "Steps", "Excluir suite", "Detalhes da run", "Resultados"), h3 nos itens (suites, steps, diffs, título do StepForm). Nenhum nível pulado.
-- [ ] Tarjas, estados (inclusive "Concluída" x "Falhou", que têm a mesma cor), "Body igual/diferente" e o modo selecionado são legíveis como texto, sem depender de cor.
+- [ ] Hierarquia de títulos: um h1 (cabeçalho de página), h2 nos cartões ("Suas suites", "Steps", "Excluir suite", "Detalhes da run", "Resultados"), h3 nos itens (suites, steps, diffs, título do StepForm), h4 nos blocos do diff ("O que mudou", "Respostas", DS-07). Nenhum nível pulado.
+- [ ] Tarjas, estados (inclusive "Concluída" x "Falhou", que têm a mesma cor), "Status e body iguais/Status ou body diferente", os indicadores Status/Headers/Body ("igual", "diferente", "sem dados") e o modo selecionado são legíveis como texto, sem depender de cor.
+- [ ] Resultados (DS-07): links do índice levam o foco ao h3 do card; "Mostrar respostas" anuncia `aria-expanded` e mantém o foco; as regiões de mudanças, headers e bodies recebem foco e têm rótulo; linhas destacadas têm o marcador "≠", não só fundo; rótulos dos lados "Base A/Base B" ou "BEFORE/AFTER" sem `uppercase`.
 - [ ] O aviso "Execução real" não é região viva. "ID copiado" e a falha de cópia são anunciados.
 - [ ] Não há hero, lasers, faixa nem eyebrow em nenhuma tela.
 - [ ] O skeleton para com movimento reduzido.
@@ -339,6 +374,7 @@ Validar em **360px** e **1280px** de largura.
 - [ ] Contêiner com padding 20px e `main` com 40px vertical; cartões com padding 20px.
 - [ ] Na Run, os pares Modo/Estado e Base A/Base B ficam lado a lado (5.4). Na SINGLE em WAITING_USER, "Continuar e comparar AFTER" fica perto de 960px do topo (sem a Archivo; cerca de 998px aceito na FE-12).
 - [ ] Na Run FAILED, o `pre.run-error` quebra linha (URLs longas inclusive) sem rolagem horizontal.
+- [ ] Resultados (DS-07): colunas de respostas empilhadas (A antes de B); índice com link e indicadores em duas linhas; bodies, headers e valores longos quebram linha sem rolagem horizontal da página; cabeçalho do card empilha h3 e tarja.
 - [ ] Linhas de step empilhadas e ações com quebra de linha.
 - [ ] StepForm, cartões de modo, bases e `dl` em 1 coluna (salvo os pares da run, 5.4).
 - [ ] O diálogo cabe na largura (`calc(100% - 32px)`) e as ações quebram linha.
@@ -349,10 +385,11 @@ Validar em **360px** e **1280px** de largura.
 - [ ] O cabeçalho do app rola com a página (não é fixo).
 - [ ] As linhas de step ficam numa única linha de grade.
 - [ ] Cartões de modo lado a lado; metadados da run e deltas em 2 colunas.
+- [ ] Resultados (DS-07): respostas em 2 colunas lado a lado (acima de 60rem); bodies com rolagem própria até 24rem.
 
 ## 11. Fora deste documento
 
-- Snapshots, status HTTP por base, bodies por lado, latência/bytes absolutos, histórico de runs e login continuam fora do MVP. Nenhum componente do flyer (`Case`, `Timeline`, `Contact`, `Panel`, `LinkRow`) é usado para simular esses dados.
+- Histórico de runs, login, `body_hash` e snapshots que não venham no diff continuam fora do MVP. Status code, headers, body, latência e bytes de cada lado passaram a ser exibidos na DS-07, porque o diff os traz. Nenhum componente do flyer (`Case`, `Timeline`, `Contact`, `Panel`, `LinkRow`) é usado para simular dados.
 - Componentes do flyer **não usados**: `Hero` e `HERO_LASERS` (DS-04), `Marquee` (DS-04), `Stats` (DS-04), `Contact`, `Case`, `Timeline`, `ListGroup`, `LinkRow`/`LinkRows`, `Panel`, `Quote`, `Tabs`, `Disclosure`, `Segmented`, `Dialog` (substituído pelo diálogo próprio) e `Topbar`/`TopbarLink`/`Button href` (substituídos por composição com o roteador). A classe `btn--accent` também não é usada.
 - O `.wrap` do flyer (1360px, gutter 64px) não é usado; o contêiner do app tem 72rem (2.2).
 
@@ -363,3 +400,5 @@ Validar em **360px** e **1280px** de largura.
 | 2026-11-16 | DS-03 | Identidade flyer completa: hero curto em todas as telas, lasers, cartaz/display, faixa em `/suites`, seções de 56/48/32 px, `Stats` nos resultados. |
 | 2026-11-16 | DS-04 | Volta ao layout pré-migração (`1b17cf5`): cabeçalho compacto com marca "S", conteúdo em 72rem, cabeçalho de página com h1 peso 300 (`--text-3xl`/`--text-2xl`), cartões `.surface` com itens em caixa, "Nova suite" no cabeçalho da seção, ações de saída da run no rodapé do cartão, resultados no mesmo cartão, resumo em uma linha, "Tentar novamente" dentro do aviso, modo em dois cartões. Saem hero, lasers, cartaz/display, faixa, densidades 56/48/32, `.wrap` 1360, `Stats` e `btn--accent`. Aceitos os quatro desvios da FE-11. |
 | 2026-12-01 | DS-05 | Estado `FAILED` da run (FE-13): tarja ink "Falhou", aviso laser "Execução falhou" com `role="alert"` e detalhe técnico em `pre.run-error`, resultados parciais com nota e vazio próprio, só ações de saída. Registrados os três detalhes da FE-12: pares Modo/Estado e Base A/Base B lado a lado em todas as larguras, diff como `li.diff` em caixa, resumo em `p.results-summary`. |
+| 2026-12-02 | DS-06 | Excluir suite (FE-14): cartão "Excluir suite" no fim do detalhe, com gatilho `btn--quiet`; variante "Excluir suite?" do diálogo com `btn-danger` só no confirmar e mensagem própria no `409`; aviso accent `role="status"` em `/suites` após excluir (ou "A suite já tinha sido excluída." no `404`). |
+| 2026-12-02 | DS-07 | Resultados redesenhados: `passed` = status e body iguais (tarjas "Status e body iguais"/"Status ou body diferente"); indicadores Status/Headers/Body (igual/diferente/sem dados, com glifo e estilo, sem depender de cor); índice no topo com âncoras; card com "Posição N", "O que mudou" e "Respostas" em duas colunas (Base A/Base B ou BEFORE/AFTER) acima de 60rem, empilhadas abaixo; destaque de linhas do body e de headers com marcador "≠"; respostas recolhidas só nos cards sem diferença (revoga a D-12 nesse caso); bodies > 200 KB sem formatação; nota de truncamento a partir de 1 MiB; `summary` em inglês e `body_hash` ocultos; sai a nota de correspondência do DUAL e o "before/after" minúsculo. Corrigida a tabela da §4.3, quebrada pelo parágrafo da DS-05. |

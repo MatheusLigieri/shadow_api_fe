@@ -128,4 +128,31 @@ describe("operações da API", () => {
     expect(calls[3].body).toBeUndefined();
     expect(calls[3].headers["Content-Type"]).toBeUndefined();
   });
+
+  it("listDiffs normaliza header_changes", async () => {
+    mockFetch({
+      "GET /runs/r1/diffs": json(200, [
+        { id: "a", header_changes: null },
+        { id: "b" },
+        {
+          id: "c",
+          header_changes: [
+            { name: "X-A", before: "1", after: null },
+            { name: 3, before: "x", after: "y" },
+            { name: "X-B", before: 2 },
+          ],
+        },
+      ]),
+    });
+
+    const diffs = await listDiffs("r1");
+    expect(diffs.map((diff) => diff.header_changes)).toEqual([
+      [],
+      [],
+      [
+        { name: "X-A", before: "1", after: null },
+        { name: "X-B", before: null, after: null },
+      ],
+    ]);
+  });
 });

@@ -30,8 +30,8 @@ Projeto **somente frontend** (SPA React + TypeScript + Vite) para a Shadow API, 
 ## Decisões vigentes
 
 - Stack: React Router; UI com `flyer-react` (dependência `file:../flyer-stylesheet/react`, instalada como cópia via `install-links=true` no `.npmrc`) e componentes próprios com as classes do flyer; `fetch` e hooks próprios. Sem dependência nova sem decisão do usuário. Cada mudança no flyer exige `npm.cmd run build` em `../flyer-stylesheet/react` e repetir o `npm.cmd install ../flyer-stylesheet/react`.
-- Sem login e sem histórico de runs (não há `GET /runs`). `passed` compara bodies, não status HTTP nem sucesso de negócio.
-- Deltas: B − A em DUAL; AFTER − BEFORE em SINGLE. No DUAL, `before`/`after` do diff ficam neutros, sem mapear para A/B.
+- Sem login e sem histórico de runs (não há `GET /runs`). Com o PR #6 do backend, `passed` compara status e body; headers diferentes aparecem, mas não reprovam. Não indica sucesso de negócio.
+- Deltas: B − A em DUAL; AFTER − BEFORE em SINGLE. `before` = A e `after` = B em DUAL (confirmado no PR #6); BEFORE/AFTER em SINGLE.
 - SINGLE só continua por ação explícita. Run `RUNNING` atualiza só por botão manual, sem polling.
 - `suite_id` na run é link para a suite, sem GET extra. `created_at` no locale do navegador com fallback ao valor original.
 - Mensagens 4xx do backend são mantidas. Erros 5xx e de rede não expõem URL, stack nem corpo bruto.
@@ -48,7 +48,7 @@ Projeto **somente frontend** (SPA React + TypeScript + Vite) para a Shadow API, 
 3. **Testes automatizados:** etapa 1 entregue (FE-09, Vitest, `npm.cmd run test`). Faltam páginas de suites/steps, ConfirmDialog, NewRunPage e E2E.
 4. **Revisão visual (DS-02):** spec x código feita ([visual-review.md](../design/visual-review.md)); ajustes viraram a FE-10 proposta. DS-02 aceita sem Figma por decisão do usuário (assento View não permite o MCP); comparação com o Figma fica como melhoria futura.
 5. **Acessibilidade:** não houve axe nem leitor de tela real; ordem de tab só por amostragem.
-6. **Contrato:** o Backend precisa confirmar se `before`/`after` do DUAL correspondem a A/B.
+6. **Contrato (resolvida em 2026-12-02):** `before` = A e `after` = B em DUAL, confirmado no PR #6 do `shadow_api` (branch `feat/compare-status-headers`, ainda sem merge).
 7. **Run DUAL abandonada:** sair da tela durante um DUAL síncrono aborta a espera, e a run pode existir sem que o usuário saiba o ID. Desde o PR #2 do `shadow_api`, o backend grava essa run como `FAILED` em vez de deixá-la em `RUNNING`.
 12. **Status FAILED (FE-13, 2026-12-01):** implementado sem commit; 83/83 testes passam.
     - **Exibição:** tarja ink "Falhou", aviso laser com o `error` cru em mono e diffs parciais com uma nota.

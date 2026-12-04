@@ -421,6 +421,56 @@ Registro cronológico das decisões, mudanças de escopo, alinhamentos, bloqueio
 - **Pendência:** a tabela de §4.3 do `flyer-visual-spec.md` foi quebrada pelo parágrafo da DS-05. É uma correção pequena, a cargo do Design.
 - **Referências:** [backend-api.md](../backend/backend-api.md)
 
+## 2026-12-02 — Resultados lado a lado (DS-07/FE-15)
+
+- **Tipo:** decisão
+- **Acontecimento:**
+  - A sessão do backend repassou o pedido do usuário: "quero que exiba os dois payloads lado a lado e vamos mostrar os campos diferentes / então precisamos comparar: headers: same ou diff / statusCode: same ou diff / body / e aí as diferenças".
+  - O Owner conferiu o contrato no `shadow_api` (PR #6, branch `feat/compare-status-headers`, f9a657b, sem merge) com runs reais. Ele traz `comparison`, `header_changes` e `before`/`after` completos, e confirma `before` = A e `after` = B (encerra a pendência 6).
+  - O Owner atualizou o `backend-api.md`, o CLAUDE.md, o status.md e o team-brief.md.
+- **Decisão/impacto:** o usuário aprovou as recomendações do Design e do Front-End:
+  - **Card:** identificado por "Posição N · MÉTODO /path", com três indicadores em português (igual/diferente/sem dados) e glifo, e a tarja "Status e body iguais"/"Status ou body diferente".
+  - **Respostas:** colunas Base A | Base B (BEFORE | AFTER no SINGLE) com status, latência/bytes, headers e body, com destaque do que difere. Ficam recolhidas nos cards sem diferença, o que revoga a D-12 "tudo aberto" nesse caso.
+  - **Topo:** índice no topo, `summary` em inglês só como fallback, hash oculto e headers sensíveis exibidos como vieram (exceção registrada). Notas sobre headers ignorados e truncamento.
+  - **Layout e bodies:** empilha abaixo de 60rem; body acima de 200 KB fica sem destaque.
+  - **Compatibilidade:** o front tolera o backend sem o PR #6.
+  - **Branches:** é a 3ª branch da pilha. Antes da FE-15, o Owner salvou o estado com a FE-14 no scratchpad (`branch2-snapshot`).
+- **Responsável/próxima ação:** Design (DS-07) e Front-End (FE-15) executam em paralelo; depois a Infra refaz o container. Sem commit.
+- **Entrega (mesmo dia):**
+  - **FE-15:** conferida pelo Owner, com build verde e 119/119 testes.
+    - O Front-End validou num mock local, sem overflow em 360 e 1280 px.
+    - 1,2 MiB de diffs renderizam em cerca de 0,6 s no servidor de desenvolvimento, e o foco do índice e o recolher funcionam.
+  - **DS-07:** concluída. A tabela §4.3 foi corrigida e entraram as linhas DS-06 e DS-07.
+  - **Ordem dos cards:** a spec dizia para não reordenar. O Owner manteve o reordenamento estável por `position`, com os itens sem step no fim, por causa da compatibilidade com o backend do `main` aprovada pelo usuário. O Design alinhou a spec.
+  - **Container:** a Infra refez o container. As rotas responderam 200 e as strings novas estão no bundle.
+  - Sem commit.
+- **Limitações aceitas:**
+  - Sem `comparison`, o indicador Status fica "sem dados".
+  - O foco do índice cai cerca de 129 px abaixo do topo.
+  - Inteiros acima de 2^53 perdem precisão na exibição.
+  - Não houve axe nem leitor de tela.
+- **Referências:** [backend-api.md](../backend/backend-api.md)
+
+### 2026-12-04 — Ajuste do indicador de status, teste completo, commit e merge
+
+- **Tipo:** marco
+- **Acontecimento:**
+  - O Front-End juntou palavra e código num só elemento no `CompareFlags` (`DiffCard.tsx`). O indicador agora mostra "igual (200)" em vez de "igual ( 200 )". Build verde e 119/119 testes.
+  - A Infra refez o container; smoke 200.
+  - Os containers do `shadow_api` estavam parados e foram religados com `docker start`. A run de exemplo `9a1b8629…` não existe mais no banco (o backend foi recriado em 2026-12-03).
+  - Teste completo no navegador contra a API real:
+    - DUAL `6dc59e2e…`: body diferente e "igual (200)";
+    - DUAL `e1f28873…`: "diferente (200 → 500)";
+    - SINGLE `e59ce6e6…`: BEFORE, continuar, AFTER e respostas recolhidas;
+    - criação de suite e step;
+    - exclusão da suite de teste, com aviso de sucesso na lista.
+- **Decisão/impacto:** o usuário pediu commit e merge depois de testar tudo. As entregas entram em três branches empilhadas, depois juntadas em `main` localmente:
+  - `feat/flyer-layout-failed`: DS-03, FE-11, INF-02, DS-04, FE-12, FE-13, DS-05 e correções;
+  - `feat/delete-suite`: FE-14 e DS-06;
+  - `feat/compare-status-headers`: FE-15, DS-07 e este ajuste.
+- **Responsável/próxima ação:** o usuário decide o push. Os PRs #4 e #6 do backend continuam sem merge.
+- **Referências:** [status.md](./status.md)
+
 ## Modelo para novas entradas
 
 ### AAAA-MM-DD — Título curto

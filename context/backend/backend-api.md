@@ -137,8 +137,21 @@ Diff:
 - DUAL: `delta_latency_ms = B - A` e `delta_bytes = B - A`.
 - SINGLE: os deltas sao `AFTER - BEFORE`; valores negativos sao validos.
 - `diff_json` e uma string contendo JSON serializado com as mudancas; quando nao ha mudancas, seu valor e `"[]"`.
-- `passed` compara os bodies, nao o status HTTP.
+- `passed` compara os bodies, nao o status HTTP (ver abaixo a mudanca do PR #6).
 - O snapshot armazena `status_code`, `body`, `body_hash`, `latency_ms` e `bytes`.
+
+#### Comparacao de status, headers e body (shadow_api PR #6, branch `feat/compare-status-headers`, f9a657b; sem merge em `main` em 2026-12-02)
+
+Cada item de `GET /runs/{id}/diffs` (um por step, na ordem de `position`) passa a trazer:
+
+- `passed`: `true` so quando status **e** body sao iguais. Diferenca so de headers nao reprova.
+- `comparison`: `{"status": "same"|"diff"|"unknown", "headers": "same"|"diff"|"unknown", "body": "same"|"diff"}`. `unknown` em runs gravadas antes de os headers serem salvos.
+- `header_changes`: `[{"name", "before", "after"}]`, ordenado por nome; `null` = header ausente naquele lado. Headers de `runner.ignore_headers` (padrao `Date`, `Content-Length`; no Docker tambem `X-Mock-Side`) nao entram, mas continuam no objeto `headers` do snapshot.
+- `diff_json`: ordenado por `path`. Sintaxe `$.chave`, `[i]`; tamanho de array diferente gera `<array>.length`; chave ausente de um lado vem como `null`; body nao JSON gera uma unica mudanca `$.body` com os dois textos inteiros.
+- `summary`: texto em ingles, ex. `status 200 -> 500; 2 change(s); 1 header change(s)`.
+- `before` / `after` (podem ser `null`): `{variant, status_code, latency_ms, bytes, body_hash, headers: {Nome: valor} | null, body: JSON ou string}`. **DUAL: `before` = A, `after` = B. SINGLE: `before` = BEFORE, `after` = AFTER** (confirmado pelo Backend). Body truncado em 1 MiB (`max_body_bytes`).
+- O diff nao traz `position`, metodo nem path do step: cruzar `step_id` com `GET /suites/{id}/steps`.
+- Sem esse merge, `main` devolve `before`/`after` sem `headers`, sem `comparison`/`header_changes`, sem ordenacao, e `passed` so do body.
 
 ## Erros e formatos que o cliente deve tolerar
 
@@ -158,7 +171,7 @@ Erro JSON usado pela maioria das falhas de negocio/validacao:
 
 ## Limites funcionais conhecidos
 
-- O status HTTP do servico alvo e armazenado, mas nao entra na comparacao; uma mudanca apenas de status pode nao alterar `passed`.
+- Em `main`, o status HTTP do servico alvo e armazenado, mas nao entra na comparacao; com o PR #6, status e body definem `passed`.
 - Extracao de valores entre steps ainda nao existe, apesar do campo `extractors_json`.
 - Ignorar paths JSON cobre caminhos de propriedades; nao oferece ainda semantica completa de JSONPath/wildcards.
 - Corpos nao JSON sao comparados como texto. SHA256 e armazenado no snapshot, mas nao existe um fluxo distinto para diff binario.

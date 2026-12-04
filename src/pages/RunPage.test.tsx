@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
@@ -366,7 +366,7 @@ describe("RunPage — estados", () => {
     expect(routes(calls)).toEqual(["GET /runs/r1", "GET /runs/r1"]);
   });
 
-  it("DUAL concluída usa B − A e before/after neutros", async () => {
+  it("DUAL concluída usa B − A e rótulos Base A/Base B", async () => {
     mockFetch({
       "GET /runs/r1": json(
         200,
@@ -398,12 +398,16 @@ describe("RunPage — estados", () => {
     expect(screen.getByText("Δ latência (B − A)")).toBeInTheDocument();
     expect(screen.getByText("+12 ms")).toBeInTheDocument();
     expect(screen.getByText("0 bytes")).toBeInTheDocument();
-    expect(screen.getByText("before")).toBeInTheDocument();
-    expect(screen.getByText("after")).toBeInTheDocument();
+    const changes = screen.getByRole("region", { name: /Mudanças de body/ });
+    expect(within(changes).getByText("Base A")).toBeInTheDocument();
+    expect(within(changes).getByText("Base B")).toBeInTheDocument();
     expect(
-      screen.getByText(/Em DUAL, before\/after são os lados informados/),
+      screen.queryByText(/Em DUAL, before\/after são os lados informados/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("As respostas completas não foram informadas pelo serviço."),
     ).toBeInTheDocument();
-    expect(await screen.findByText("Step unknown-…")).toBeInTheDocument();
+    expect(await screen.findAllByText("Step unknown-…")).toHaveLength(2);
     await waitFor(() =>
       expect(
         screen.getByText(/Não foi possível carregar os steps/),

@@ -176,3 +176,29 @@ Todos os achados são tratados na migração (FE da migração para o flyer). Ne
 ### Pendência da FE-11 tratada
 
 O "Continuar e comparar AFTER" ficava a cerca de 1226px em 360px. Nova meta: até cerca de 960px, medido sem a Archivo. Se o layout compacto não bastar, os pares Modo/Estado e Base A/Base B do `dl` ficam em duas colunas até 40rem, mantendo a ordem (spec §5.4).
+
+## Reavaliação DS-07 — redesenho dos resultados (2026-12-02)
+
+**Motivo:** o usuário achou a área de resultados confusa: os cards eram iguais e não diziam qual step era qual, as mudanças vinham em ordens diferentes em cada card, os lados apareciam como before/after e havia a nota de correspondência com A/B não confirmada. O contrato novo de `GET /runs/{id}/diffs` (`feat/compare-status-headers`, f9a657b) passou a trazer `comparison`, `header_changes` e as duas respostas comparadas, e confirmou before = A e after = B no DUAL. A especificação nova está em [frontend-screen-spec.md](./frontend-screen-spec.md) §3.5, [screen-states.md](./screen-states.md) §4 e [flyer-visual-spec.md](./flyer-visual-spec.md) §4.2, §5.4 e §7.
+
+### Achados e decisões anteriores afetados
+
+| Item | Situação na DS-07 |
+|---|---|
+| DS02-09 (rótulos dos lados) | **Superado.** DUAL passa a "Base A"/"Base B" e SINGLE continua "BEFORE"/"AFTER", pelo `mode`. Sai a nota de correspondência não confirmada. |
+| DS03-N1 (sem `uppercase` nos rótulos) | Continua: os rótulos novos também não são transformados por CSS. |
+| DS02-11 / D4 (resumo "body igual/diferente") | **Superado.** Resumo por `passed` (status e body) e linha de detalhe por dimensão. O formato antigo fica só na degradação sem `comparison`. |
+| D-07 (tarjas de `passed`) | Textos mudam para "Status e body iguais"/"Status ou body diferente"; mesmas classes (outline/ink), sem vermelho. |
+| D-12 (todos os diffs abertos) | **Revogada em parte:** cards sem nenhuma diferença têm "Respostas" recolhido ("Mostrar respostas"). Os demais continuam abertos. |
+| Conformidades "badges Body igual/diferente" e "a tela não mostra status HTTP por base nem bodies por lado" (seção acima) | **Superadas** pelo contrato novo: a regra passa a ser exibir o que o diff traz, exceto `body_hash`. |
+| Regra "não expor dados sensíveis" | Exceção registrada: headers e bodies das respostas comparadas aparecem como vieram (decisão D8 do usuário). |
+| Pendência da DS-04 (`diff_json` vazio aparece como "JSON inválido") | **Resolvida na spec:** `""`, `"[]"` ou nulo = sem mudanças de body. |
+| Tabela da §4.3 do flyer-visual-spec quebrada pelo parágrafo da DS-05 | **Corrigida** na DS-07. |
+
+### Limitações conhecidas
+
+- `null` nas mudanças de body não distingue valor nulo de chave ausente (contrato); a UI só avisa com uma nota.
+- O destaque de linhas depende de o front resolver o `path`; paths não resolvidos ficam só na lista "O que mudou".
+- A comparação com o Figma continua pendente (sem acesso de edição).
+- Ordem (FE-15): o front ordena de forma estável por `position`, com os itens sem step correspondente no fim, para suportar também o backend do `main`, que não ordena os diffs.
+- Limitações aceitas da FE-15: sem `comparison`, o indicador Status fica "sem dados" mesmo com os dois `status_code` presentes; o foco do link do índice cai no h3 cerca de 129 px abaixo do topo (`scroll-padding-top` do flyer + `scroll-margin-top`).

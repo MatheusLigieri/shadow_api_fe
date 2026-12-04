@@ -59,15 +59,41 @@ interface Run {
   error?: string; // só em FAILED: motivo técnico cru, pode conter URL do step
 }
 
+type Comparison = 'same' | 'diff' | 'unknown';
+
 interface Diff {
   id: string;
   run_id: string;
-  step_id: string;
-  passed: boolean;
-  diff_json: string;
-  summary: string;
+  step_id: string;          // não traz position/method/path: cruzar com os steps
+  passed: boolean;          // DS-07: true só quando status E body são iguais; headers não reprovam
+  comparison?: {            // ausente no backend antigo (sem feat/compare-status-headers)
+    status: Comparison;     // unknown: dado não registrado
+    headers: Comparison;    // unknown: runs antigas sem headers salvos
+    body: 'same' | 'diff';
+  };
+  header_changes?: HeaderChange[] | null; // ordenado por nome; null => []
+  diff_json: string;        // JSON [{path, before, after}] ordenado por path; "" ou "[]" => sem mudanças de body
+  summary: string;          // texto em inglês do backend; só fallback na UI (DS-07)
   delta_latency_ms: number;
   delta_bytes: number;
+  before?: ComparedResponse | null; // DUAL: lado A; SINGLE: BEFORE
+  after?: ComparedResponse | null;  // DUAL: lado B; SINGLE: AFTER
+}
+
+interface HeaderChange {
+  name: string;
+  before: string | null;    // null = header ausente nesse lado
+  after: string | null;
+}
+
+interface ComparedResponse {
+  variant: string;          // "A"/"B" ou "BEFORE"/"AFTER"; a UI rotula pelo mode da run
+  status_code: number;
+  latency_ms: number;
+  bytes: number;
+  body_hash: string;        // não exibido (DS-07)
+  headers: Record<string, string> | null; // null em runs antigas; inclui headers ignorados na comparação
+  body: unknown;            // JSON ou string (não JSON); até 1 MiB
 }
 
 interface ApiError {
@@ -106,9 +132,10 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 
 - Não há `GET /runs` ou endpoint de busca/histórico.
 - `GET /runs/{id}` retorna configuração/estado da run, não snapshots.
-- `GET /runs/{id}/diffs` retorna `Diff`; não retorna `status_code`, bodies BEFORE/AFTER ou valores brutos de latência/bytes de cada lado.
-- Logo, a UI pode exibir `passed`, `summary`, conteúdo parseado de `diff_json`, `delta_latency_ms` e `delta_bytes`; não deve prometer visualização de snapshots completos, payload bruto, status HTTP por base ou latência/bytes absolutos por base.
-- Para resolver um diff com nome/método/path, carregar steps da suite retornada pelo Run e associar `Diff.step_id` ao `Step.id`. Se não houver correspondência, exibir fallback com o identificador do step.
+- **DS-07 (contrato `feat/compare-status-headers`, f9a657b):** `GET /runs/{id}/diffs` devolve, por step e já na ordem de `position`, `comparison`, `header_changes` e as duas respostas comparadas (`before`/`after`, com status code, latência, bytes, headers e body). A UI passa a exibir status code, headers, body, latência e bytes de cada lado. Mapeamento confirmado: em DUAL, `before` = Base A e `after` = Base B; em SINGLE, `before` = BEFORE e `after` = AFTER.
+- Continuam fora da UI: `body_hash` (não exibido por decisão) e qualquer snapshot que não venha no diff.
+- **Backend antigo** (sem `comparison`, `header_changes` nem `before`/`after`): a UI degrada (seção 3.5), sem quebrar.
+- O diff **não** traz posição, método nem path. Para resolvê-los, carregar steps da suite retornada pelo Run e associar `Diff.step_id` ao `Step.id`. Se não houver correspondência, exibir fallback com o identificador do step.
 - `extractors_json` é persistido, mas não é executado pelo runner. Não apresentar extrações como funcionalidade operacional.
 
 ## 3. Definição por tela
@@ -246,27 +273,87 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 
 ### 3.5 Resultado e diffs
 
-**Dados:** `Run` + `Diff[]`; carregar suite steps para resolver `step_id` em método/path. A seção aparece em `COMPLETED` e em `FAILED` (DS-05).
+**Dados:** `Run` + `Diff[]`; carregar suite steps para resolver `step_id` em posição/método/path (o diff não os traz). A seção aparece em `COMPLETED` e em `FAILED` (DS-05). Layout redesenhado na **DS-07** (decisões do usuário de 2026-12-02); aparência em [flyer-visual-spec.md](./flyer-visual-spec.md) §5.4 e §7.
 
-**Apresentar:**
+**Semântica (DS-07):**
 
-- Modo, estado, suite e bases presentes na resposta Run; data/hora de `created_at`.
-- Um bloco ordenado por step/diff, com método/path se o step estiver disponível. Enquanto os steps carregam, o título do bloco mostra “Carregando step…”. Se a lista de steps falhar ou não houver correspondência, o título cai no fallback com o identificador (“Step xxxxxxxx…”) (DS-02 D3).
-- Resumo da lista em uma linha de texto (parágrafo próprio, `p.results-summary`) com concordância correta, por exemplo “3 entradas · 2 com body igual · 1 com body diferente” (DS-02 D4; sem números em destaque, DS-04).
-- Em `FAILED`, logo após o resumo: “A execução falhou antes de concluir todos os steps; estes são apenas os resultados registrados até a falha.”.
-- Cada diff é um item de lista (`li`) em caixa, dentro de uma lista sem marcadores (implementação da FE-12, registrada na DS-05).
-- Todos os blocos de diff ficam abertos; não há sanfona (DS-03).
-- `passed` como “body igual”/“body diferente”, não como sucesso geral de API. Nunca usar vermelho para “Body diferente”: diferença é evidência, não defeito.
-- `summary` e diff formatado a partir da string `diff_json`. Fazer parse com tratamento de erro; para conteúdo não interpretável, mostrar `summary` e conteúdo bruto escapado como fallback claramente rotulado.
-- `delta_latency_ms` e `delta_bytes`, preservando sinal e usando rótulos coerentes com modo: B − A para DUAL, AFTER − BEFORE para SINGLE.
-- Rótulos dos lados de cada mudança do `diff_json` (DS-02, decisão do usuário):
-  - SINGLE: “BEFORE” e “AFTER”, mesma terminologia do restante da UI e do contrato.
-  - DUAL: manter “before” e “after” como vêm do backend, com uma nota neutra uma vez por seção de resultados: “Em DUAL, before/after são os lados informados pelo backend; a correspondência com as bases A e B ainda não foi confirmada.” Não rotular como A/B.
-  - Os rótulos são exibidos exatamente com essa caixa, sem transformação para maiúsculas por CSS (DS-03: no código anterior, o `uppercase` fazia o before/after do DUAL parecer BEFORE/AFTER).
-- As áreas roláveis de mudanças e de conteúdo bruto recebem foco pelo teclado e têm rótulo acessível.
-- Estado vazio para lista nula/vazia de diffs: “A API não retornou entradas de diff para esta run.” em `COMPLETED` e “Nenhuma comparação foi registrada antes da falha.” em `FAILED`.
+- `passed` é `true` só quando **status e body** são iguais. Diferença só de headers aparece na tela, mas não reprova.
+- `comparison` indica, por dimensão, `same`, `diff` ou `unknown` (`unknown` = dado não registrado, por exemplo runs antigas sem headers salvos). `body` nunca é `unknown`.
+- Lados: em DUAL, `before` = **Base A** e `after` = **Base B**; em SINGLE, `before` = **BEFORE** e `after` = **AFTER**. Os rótulos vêm do `mode` da run, não do `variant` da resposta. Exibidos exatamente com essa caixa, sem `uppercase` por CSS.
+- Diferença é evidência, não defeito: nunca usar vermelho para indicar diferença.
 
-**Não exibir até o backend expor esses dados:** status HTTP por snapshot, bodies completos de cada base/momento, hash bruto, latência/bytes absolutos por base. Não usar `passed` para inferir status HTTP ou resultado de negócio.
+**Ordem (FE-15):** o front ordena os cards por `position` crescente, cruzando `step_id` com os steps, de forma estável (empate mantém a ordem recebida). O backend da branch `feat/compare-status-headers` já ordena, mas o do `main` não. Itens sem step correspondente (ou com os steps ainda carregando ou com falha) vão para o fim, na ordem recebida. O índice segue a mesma ordem dos cards.
+
+**Limitações aceitas (FE-15):**
+
+- Sem `comparison` (backend antigo), o indicador Status fica “sem dados” mesmo quando os dois `status_code` estão presentes.
+- Ao ativar um link do índice, o h3 do card recebe o foco cerca de 129 px abaixo do topo da janela (soma do `scroll-padding-top` do flyer com o `scroll-margin-top` do card).
+
+**Topo da seção (h2 “Resultados”), em ordem:**
+
+1. **Resumo em uma linha** (`p.results-summary`): “{n} step(s) · {p} com status e body iguais · {f} com status ou body diferente” (concordância: “1 step”, “3 steps”).
+2. **Detalhe das diferenças**, logo abaixo, só com as dimensões que tiverem contagem maior que zero: “Status diferente em {n} step(s) · Headers diferentes em {n} step(s) · Body diferente em {n} step(s)”. Itens `unknown` não entram na contagem. Se nenhuma dimensão tiver diferença, a linha não aparece.
+3. Só em `FAILED`: “A execução falhou antes de concluir todos os steps; estes são apenas os resultados registrados até a falha.”.
+4. Nota fixa: “Um step passa quando status e body são iguais. Diferenças só de headers aparecem, mas não reprovam. Diferença é evidência, não defeito.”.
+5. Só se algum lado de algum item trouxer `headers` não nulo: “Alguns headers (como Date e Content-Length) são ignorados pela configuração do serviço e não aparecem como diferença.”.
+6. Aviso “Steps indisponíveis” (quando `listSteps` falha), como antes.
+7. **Índice** (sempre que houver entradas): navegação “Índice dos resultados” com uma linha por item, na mesma ordem dos cards. Cada linha tem um link com “Posição {n} · {MÉTODO} {path}” (ou “Carregando step…” / “Step xxxxxxxx…”) e, ao lado, os três indicadores compactos (Status, Headers, Body) com texto legível por leitor de tela. Ativar o link rola até o card e leva o foco ao título do card, sem recarregar a página. Sem filtro.
+
+**Card por step** (`li` em caixa, um por item, com âncora própria), em ordem:
+
+1. **Cabeçalho:** h3 com “Posição {n}”, método e path (ou “Carregando step…” enquanto os steps carregam; ou o fallback “Step xxxxxxxx…” com o ID completo no `title`, DS-02 D3). À direita, a tarja de `passed`: “Status e body iguais” (`true`) ou “Status ou body diferente” (`false`).
+2. **Indicadores:** lista de definição com três pares, Status, Headers e Body, cada um com o texto “igual”, “diferente” ou “sem dados” (`unknown`), mais um glifo decorativo (=, ≠, ?) que nunca é a única pista. O Status mostra os códigos quando os dois lados existem: “igual (200)” ou “diferente (200 → 500)”.
+3. **“O que mudou”** (h4):
+   - sem nenhuma diferença (nenhuma dimensão `diff`, `header_changes` vazio e `diff_json` sem mudanças): “Nenhuma diferença registrada.”;
+   - **Status** (se `diff`): “Base A 200 → Base B 500” (SINGLE: “BEFORE 200 → AFTER 500”);
+   - **Headers** (se `header_changes` tiver itens): um item por header, na ordem recebida (por nome), com o nome e os valores de cada lado; `null` aparece como “(ausente)”;
+   - **Body** (se `diff_json` tiver mudanças): um item por `path`, na ordem recebida, com os valores de cada lado (JSON serializado). Se algum valor for `null`, uma nota única: “null pode indicar valor nulo ou chave ausente naquele lado.”. Caminhos `$.lista.length` aparecem como qualquer outro;
+   - **Body em texto** (mudança única com path `$.body`): a lista não repete os textos; mostra só “O body em texto (não JSON) é diferente entre os lados. Compare em “Respostas”.”. Se as respostas não estiverem disponíveis (lado `null` ou backend antigo), os dois textos aparecem aqui, como mudança comum;
+   - `diff_json` `""`, `"[]"` ou nulo = sem mudanças de body. `diff_json` não interpretável: rótulo “Conteúdo não formatado (JSON inválido).” e o texto bruto escapado, como antes.
+4. **“Respostas”** (h4): duas colunas, Base A | Base B (DUAL) ou BEFORE | AFTER (SINGLE). Lado a lado acima de 60rem; empilhadas (A antes de B) até 60rem. Sem abas. Cada coluna, em ordem:
+   - título do lado;
+   - **status code**, marcado como diferente quando `comparison.status = diff`;
+   - **latência** e **bytes** absolutos (“120 ms”, “2.345 bytes”, número no locale do navegador);
+   - **headers**: todos os que vierem, por nome (ordem alfabética sem distinção de caixa), com os nomes de `header_changes` destacados. Um header de `header_changes` ausente naquele lado aparece como “(ausente)”. `headers: null` → “Headers não registrados nesta run.”; objeto vazio → “Nenhum header.”. Os headers ignorados pela configuração (Date, Content-Length, X-Mock-Side no ambiente Docker) aparecem sem destaque;
+   - **body** em bloco rolável (região com rótulo e foco por teclado): JSON formatado com indentação de 2 espaços e destaque das linhas que correspondem aos `path` do `diff_json`; texto não JSON exibido como veio, com o rótulo “Body em texto (não JSON)” e, se o body difere, o bloco inteiro marcado; body vazio → “(vazio)”.
+   - Lado `null` → “Resposta não registrada.” no lugar do conteúdo da coluna.
+5. **Deltas:** “Δ latência” e “Δ bytes” com sinal, B − A (DUAL) ou AFTER − BEFORE (SINGLE), como antes.
+
+**Destaque dentro do body (DS-07, D4):**
+
+- Path `$.a.b[0]`: marcar as linhas do nó correspondente em cada lado. Valor folha: a linha do valor. Objeto ou array: a subárvore inteira.
+- `$.lista.length` (arrays de tamanhos diferentes): no lado com o array maior, marcar os elementos de índice maior ou igual ao tamanho do array menor.
+- Path que não existe naquele lado: nada é marcado nesse lado. Path que o front não consegue resolver: sem destaque, mas a mudança continua na lista “O que mudou”.
+- A lista “O que mudou” é o caminho acessível principal; o destaque nas colunas é complementar e nunca depende só de cor (marcador no início da linha).
+
+**Bodies grandes:**
+
+- Acima de **200 KB** (pelo `bytes` do lado; sem ele, pelo tamanho do texto serializado), o body daquele lado aparece sem formatação e sem destaque, com a nota “Body grande (mais de 200 KB): exibido sem formatação e sem destaque das diferenças.”.
+- Quando o `bytes` do lado for de 1 MiB (1.048.576) ou mais, nota: “O serviço guarda até 1 MiB do body; o conteúdo exibido pode estar truncado.”.
+
+**Recolher respostas (DS-07, D3; revoga a D-12 só neste caso):**
+
+- Cards **sem nenhuma diferença** (mesma condição de “Nenhuma diferença registrada.”) mostram o bloco “Respostas” recolhido, com o botão “Mostrar respostas” / “Ocultar respostas” (`aria-expanded`, `aria-controls`). O foco fica no botão ao alternar.
+- Cards com qualquer diferença, inclusive só de headers, mostram as respostas abertas e sem botão.
+- `unknown` não conta como diferença.
+
+**Dados sensíveis (DS-07, D8):** headers e bodies são exibidos como vieram, inclusive `Set-Cookie`, `Authorization` ecoado ou tokens no body. É uma exceção registrada à regra de não expor dados sensíveis, como a do `error` da run FAILED: são dados de resposta `2xx` do próprio serviço comparado. A UI não mascara nem oculta valores.
+
+**Fora da tela:** `summary` em inglês (só no fallback abaixo), `body_hash` e `variant`.
+
+**Backend antigo ou dados incompletos (degradação):**
+
+- Sem `comparison`: tarja “Body igual”/“Body diferente” (semântica antiga de `passed`, só body); indicadores Status e Headers “sem dados” e Body pelo `passed`; o `summary` aparece no card, rotulado “Resumo do serviço:”, com `lang="en"`. Se nenhum item tiver `comparison`, o resumo do topo usa “{n} entrada(s) · {x} com body igual · {y} com body diferente” e a nota fixa vira “Este serviço não informou a comparação de status e headers; “Body igual/diferente” compara apenas o corpo da resposta.”.
+- Sem `before` e `after` (campos ausentes): o bloco “Respostas” não aparece, e o card mostra “As respostas completas não foram informadas pelo serviço.”. Com um lado `null`: só aquela coluna mostra “Resposta não registrada.”.
+- `header_changes` ausente ou `null` = lista vazia.
+
+**Estados da seção:**
+
+- Carregando: skeleton de 3 linhas. Erro: aviso de erro com “Tentar novamente” dentro.
+- Vazio (lista nula/vazia): “A API não retornou entradas de diff para esta run.” em `COMPLETED` e “Nenhuma comparação foi registrada antes da falha.” em `FAILED`. Sem índice.
+- As áreas roláveis (mudanças, bodies e conteúdo bruto) recebem foco pelo teclado e têm rótulo acessível.
+
+**Não exibir:** `body_hash`, snapshots que não venham no diff, e qualquer inferência de sucesso de negócio a partir de `passed`.
 
 ### 3.6 Login — somente no Figma (fora do MVP, não implementar)
 
@@ -300,7 +387,7 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 - Tolerar erros JSON `{ "error", "timestamp" }` e respostas não JSON em 404/405 e outros erros.
 - Apresentar erro de rede/HTTP sem fallback que pareça sucesso; preservar formulário para correção/reenvio.
 - Diferenciar loading inicial, submissão, estado vazio, estado de espera e erro recuperável.
-- Não expor credenciais/sensíveis em logs nem em mensagens de erro.
+- Não expor credenciais/sensíveis em logs nem em mensagens de erro. Exceção (DS-07): headers e bodies das respostas comparadas são exibidos como vieram na seção de resultados (§3.5).
 - Datas no wire format são ISO-8601; formatar para locale na UI sem alterar valor enviado ao backend.
 
 ## 5. O que não está especificado — não bloquear o começo do frontend
@@ -309,7 +396,7 @@ Itens abaixo devem ser isolados para não exigir uma implementação inventada:
 
 1. **Autenticação:** sem rotas/contrato; login é conceito apenas no Figma, sem rota `/login` na SPA; não integrar nem impor login no MVP.
 2. **Persistência/descoberta de histórico:** sem listagem de runs. A tela de resultado é acessada pela run recém-retornada ou por ID conhecido/URL direta.
-3. **Valores absolutos de snapshots/status HTTP:** backend precisa expor uma rota/DTO de snapshots se produto precisar exibi-los.
+3. **Valores absolutos de snapshots/status HTTP:** resolvido na DS-07. O diff passou a trazer as duas respostas comparadas (status code, latência, bytes, headers e body). Continuam fora o `body_hash` e qualquer snapshot que não venha no diff.
 4. **Intervenção SINGLE:** a API não executa nem verifica a ação externa; a UI apenas orienta e oferece continuação explícita.
 5. **Extractors:** editar/executar de ponta a ponta só depois que execução estiver implementada no backend.
 6. **Edição de suite:** renomear suite não tem operação documentada.
