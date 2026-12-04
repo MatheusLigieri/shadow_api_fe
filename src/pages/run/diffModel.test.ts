@@ -100,8 +100,8 @@ describe("rótulos por modo", () => {
   it("mantém before/after neutros em DUAL", () => {
     expect(sideLabels("DUAL")).toEqual({ before: "before", after: "after" });
     expect(sideLabels("SINGLE")).toEqual({
-      before: "Anterior",
-      after: "Posterior",
+      before: "BEFORE",
+      after: "AFTER",
     });
   });
 });

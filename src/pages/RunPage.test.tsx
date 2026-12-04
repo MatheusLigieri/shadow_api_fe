@@ -52,12 +52,17 @@ describe("RunPage — SINGLE", () => {
     renderRun();
 
     expect(
-      await screen.findByRole("heading", { name: "Aguardando intervenção" }),
+      await screen.findByRole("heading", { level: 1, name: "Run SINGLE" }),
     ).toBeInTheDocument();
+    expect(screen.getAllByText("Aguardando intervenção")).not.toHaveLength(0);
     expect(
       screen.getByText(/Execute a intervenção necessária fora do Shadow API/),
     ).toBeInTheDocument();
     expect(screen.getByText("http://base.test")).toBeInTheDocument();
+    expect(screen.getByText("r1")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Voltar para a suite" }),
+    ).toHaveAttribute("href", "/suites/s1");
 
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(routes(calls)).toEqual(["GET /runs/r1"]);
@@ -84,14 +89,14 @@ describe("RunPage — SINGLE", () => {
       screen.getByRole("button", { name: "Continuar e comparar AFTER" }),
     );
 
-    expect(
-      await screen.findByRole("heading", { name: "Concluída" }),
-    ).toBeInTheDocument();
+    expect(await screen.findAllByText("Concluída")).not.toHaveLength(0);
     expect(await screen.findByText("Body diferente")).toBeInTheDocument();
     expect(screen.getByText("Δ latência (AFTER − BEFORE)")).toBeInTheDocument();
     expect(screen.getByText("−7 ms")).toBeInTheDocument();
     expect(screen.getByText("+3 bytes")).toBeInTheDocument();
-    expect(screen.getByText("Anterior")).toBeInTheDocument();
+    expect(screen.getByText("BEFORE")).toBeInTheDocument();
+    expect(screen.getByText("AFTER")).toBeInTheDocument();
+    expect(screen.getByText(/1 com body diferente/)).toBeInTheDocument();
 
     const continueCall = calls.find((call) => call.path === "/runs/r1/continue");
     expect(continueCall?.method).toBe("POST");
@@ -115,9 +120,7 @@ describe("RunPage — SINGLE", () => {
       await screen.findByText(/A run continua aguardando intervenção/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/stack trace/)).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "Aguardando intervenção" }),
-    ).toBeInTheDocument();
+    expect(screen.getAllByText("Aguardando intervenção")).not.toHaveLength(0);
     expect(button).toBeEnabled();
 
     on("POST /runs/r1/continue", json(200, run({ status: "COMPLETED" })));
@@ -172,6 +175,159 @@ describe("RunPage — SINGLE", () => {
   });
 });
 
+describe("RunPage — FAILED", () => {
+  const failure =
+    'Get "http://b.test/items": dial tcp 127.0.0.1:9: connect: connection refused';
+
+  it("mostra a falha com o detalhe técnico e os diffs parciais", async () => {
+    const { calls } = mockFetch({
+      "GET /runs/r1": json(
+        200,
+        run({
+          mode: "DUAL",
+          status: "FAILED",
+          base_a: "http://a.test",
+          base_b: "http://b.test",
+          error: failure,
+        }),
+      ),
+      "GET /runs/r1/diffs": json(200, [
+        {
+          id: "d1",
+          run_id: "r1",
+          step_id: "st1",
+          passed: true,
+          diff_json: "[]",
+          summary: "",
+          delta_latency_ms: 1,
+          delta_bytes: 0,
+        },
+      ]),
+      "GET /suites/s1/steps": json(200, steps),
+    });
+    renderRun();
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Run DUAL" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Falhou")).toHaveLength(2);
+    expect(screen.getByRole("alert")).toHaveTextContent("Execução falhou");
+    expect(
+      screen.getByText(/A execução foi interrompida por uma falha/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Detalhe técnico informado pelo serviço:"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(failure)).toBeInTheDocument();
+    expect(await screen.findByText("Body igual")).toBeInTheDocument();
+    expect(
+      screen.getByText(/A execução falhou antes de concluir todos os steps/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Atualizar status" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continuar e comparar AFTER" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Voltar para a suite" }),
+    ).toHaveAttribute("href", "/suites/s1");
+    expect(screen.getByRole("link", { name: "Ir para suites" })).toBeInTheDocument();
+    expect(routes(calls)).toEqual(
+      expect.arrayContaining([
+        "GET /runs/r1",
+        "GET /runs/r1/diffs",
+        "GET /suites/s1/steps",
+      ]),
+    );
+  });
+
+  it("sem error mostra só a frase genérica e o vazio de falha", async () => {
+    mockFetch({
+      "GET /runs/r1": json(200, run({ status: "FAILED" })),
+      "GET /runs/r1/diffs": text(200, "null"),
+      "GET /suites/s1/steps": json(200, steps),
+    });
+    renderRun();
+
+    expect(
+      await screen.findByText("Nenhuma comparação foi registrada antes da falha."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/A execução foi interrompida por uma falha/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Detalhe técnico informado pelo serviço:"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("trata error não string como ausente", async () => {
+    mockFetch({
+      "GET /runs/r1": json(200, { ...run({ status: "FAILED" }), error: 42 }),
+      "GET /runs/r1/diffs": text(200, "null"),
+      "GET /suites/s1/steps": json(200, steps),
+    });
+    renderRun();
+
+    expect(await screen.findAllByText("Falhou")).not.toHaveLength(0);
+    expect(
+      screen.queryByText("Detalhe técnico informado pelo serviço:"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("42")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Resposta inesperada" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("continuação que termina em FAILED mostra a falha", async () => {
+    const user = userEvent.setup();
+    const { on } = mockFetch({ "GET /runs/r1": json(200, run()) });
+    renderRun();
+
+    on("POST /runs/r1/continue", json(200, run({ status: "FAILED", error: failure })));
+    on("GET /runs/r1/diffs", json(200, []));
+    on("GET /suites/s1/steps", json(200, steps));
+    await user.click(
+      await screen.findByRole("button", { name: "Continuar e comparar AFTER" }),
+    );
+
+    expect(await screen.findByText(failure)).toBeInTheDocument();
+    expect(screen.getAllByText("Falhou")).not.toHaveLength(0);
+    expect(
+      await screen.findByText("Nenhuma comparação foi registrada antes da falha."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continuar e comparar AFTER" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/O estado WAITING_USER foi mantido/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("atualizar uma run RUNNING que falhou mostra FAILED", async () => {
+    const user = userEvent.setup();
+    const { on } = mockFetch({
+      "GET /runs/r1": json(200, run({ mode: "DUAL", status: "RUNNING" })),
+    });
+    renderRun();
+
+    const refresh = await screen.findByRole("button", { name: "Atualizar status" });
+    on("GET /runs/r1", json(200, run({ mode: "DUAL", status: "FAILED", error: failure })));
+    on("GET /runs/r1/diffs", json(200, []));
+    on("GET /suites/s1/steps", json(200, steps));
+    await user.click(refresh);
+
+    expect(await screen.findByText(failure)).toBeInTheDocument();
+    expect(screen.getAllByText("Falhou")).not.toHaveLength(0);
+    expect(
+      screen.queryByText(/resposta inesperada/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Atualizar status" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("RunPage — estados", () => {
   it("mostra run inexistente com retorno para suites", async () => {
     mockFetch({ "GET /runs/nope": text(404, "404 page not found") });
@@ -205,7 +361,8 @@ describe("RunPage — estados", () => {
     expect(
       await screen.findByText(/O último estado conhecido permanece visível/),
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Em andamento" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Run DUAL" })).toBeInTheDocument();
+    expect(screen.getAllByText("Em andamento")).not.toHaveLength(0);
     expect(routes(calls)).toEqual(["GET /runs/r1", "GET /runs/r1"]);
   });
 
@@ -243,7 +400,10 @@ describe("RunPage — estados", () => {
     expect(screen.getByText("0 bytes")).toBeInTheDocument();
     expect(screen.getByText("before")).toBeInTheDocument();
     expect(screen.getByText("after")).toBeInTheDocument();
-    expect(screen.getByText("Step unknown-…")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Em DUAL, before\/after são os lados informados/),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Step unknown-…")).toBeInTheDocument();
     await waitFor(() =>
       expect(
         screen.getByText(/Não foi possível carregar os steps/),

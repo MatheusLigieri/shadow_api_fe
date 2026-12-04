@@ -72,19 +72,21 @@ export function RunForm({ suiteId, suiteName, stepCount }: RunFormProps) {
     : "Capturando o estado inicial (BEFORE)...";
 
   return (
-    <form className="grid gap-6" noValidate onSubmit={handleSubmit}>
-      <div className="rounded-xl border border-white/8 bg-slate-950/40 px-4 py-3 text-sm">
-        <p className="text-slate-400">Suite</p>
-        <p className="font-semibold text-slate-100">{suiteName}</p>
-        {stepCount !== null && (
-          <p className="mt-1 text-slate-400">
-            {stepCount} {stepCount === 1 ? "step" : "steps"}
-          </p>
-        )}
-      </div>
+    <form className="stack run-form" noValidate onSubmit={handleSubmit}>
+      <dl className="summary-box">
+        <div>
+          <dt>Suite</dt>
+          <dd>{suiteName}</dd>
+          {stepCount !== null && (
+            <dd>
+              {stepCount} {stepCount === 1 ? "step" : "steps"}
+            </dd>
+          )}
+        </div>
+      </dl>
 
       {stepCount === 0 && (
-        <Message tone="warning">
+        <Message title="Suite sem steps" tone="note">
           Esta suite não tem steps. Você ainda pode iniciar a comparação, mas
           não há chamadas para executar.
         </Message>
@@ -97,7 +99,7 @@ export function RunForm({ suiteId, suiteName, stepCount }: RunFormProps) {
       />
 
       {dual ? (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="bases">
           <TextField
             autoComplete="off"
             disabled={start.pending}
@@ -130,28 +132,28 @@ export function RunForm({ suiteId, suiteName, stepCount }: RunFormProps) {
         />
       )}
 
-      <Message tone="warning">
+      <Message title="Execução real" tone="note">
         Iniciar a comparação dispara execuções reais contra{" "}
         {dual ? (
           <>
             as bases{" "}
-            <strong className="break-all">{values.baseA.trim() || "A"}</strong>{" "}
+            <strong className="mono break-any">{values.baseA.trim() || "A"}</strong>{" "}
             e{" "}
-            <strong className="break-all">{values.baseB.trim() || "B"}</strong>
+            <strong className="mono break-any">{values.baseB.trim() || "B"}</strong>
           </>
         ) : (
           <>
             a base{" "}
-            <strong className="break-all">{values.base.trim() || "—"}</strong>
+            <strong className="mono break-any">{values.base.trim() || "—"}</strong>
           </>
         )}
         .
       </Message>
 
       {errorMessage && <Message tone="error">{errorMessage}</Message>}
-      {start.pending && <Message>{pendingText}</Message>}
+      {start.pending && <Message live>{pendingText}</Message>}
 
-      <div className="flex flex-wrap gap-3">
+      <div className="cluster">
         <Button disabled={start.pending} type="submit">
           {start.pending ? "Executando..." : "Iniciar comparação"}
         </Button>

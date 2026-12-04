@@ -8,6 +8,8 @@ Stack escolhida e backlog do MVP: [frontend-tasks.md](../frontend/frontend-tasks
 
 Referência visual inicial de Design: [Shadow API — Visão do Produto no Figma](https://www.figma.com/slides/an0tdaIt4XYHwe0yh2l86K/Shadow-API-%25E2%2580%2594-Vis%25C3%25A3o-do-Produto?node-id=2-2&t=UqBumrSEFqpKXD8L-0). Em caso de divergência, esta especificação e o contrato do backend definem o comportamento; esclarecer com o owner qualquer decisão ainda não documentada. Divergência puramente visual do Figma (cor, layout, espaçamento) sem conflito com o contrato é registrada como proposta em [visual-review.md](./visual-review.md) e só é aplicada após decisão do usuário.
 
+Identidade visual: a SPA usa a identidade e os componentes do flyer (DS-03) sobre o layout de trabalho pré-migração (DS-04, decisões do usuário de 2026-11-16): cabeçalho compacto do app, conteúdo em 72rem, cabeçalho de página com título e descrição, e cartões de seção com itens em caixa. Não há hero, faixa animada, lasers nem eyebrow. Componentes, tokens sobrescritos, medidas, tarjas, avisos e o checklist de acessibilidade estão em [flyer-visual-spec.md](./flyer-visual-spec.md). Aquele documento define a aparência; este define conteúdo e comportamento.
+
 ## 1. Navegação inicial proposta
 
 | Caminho do frontend | Tela | Acesso / saída |
@@ -27,7 +29,7 @@ IDs são strings UUID. Arrays de suites, steps e diffs podem vir como `null`; no
 ```ts
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH' | 'HEAD' | 'OPTIONS';
 type RunMode = 'DUAL' | 'SINGLE';
-type RunStatus = 'RUNNING' | 'WAITING_USER' | 'COMPLETED';
+type RunStatus = 'RUNNING' | 'WAITING_USER' | 'COMPLETED' | 'FAILED';
 
 interface Suite {
   id: string;
@@ -54,6 +56,7 @@ interface Run {
   base_b?: string;
   base_single?: string;
   created_at: string;
+  error?: string; // só em FAILED: motivo técnico cru, pode conter URL do step
 }
 
 interface Diff {
@@ -88,10 +91,12 @@ Base URL local documentada: `http://localhost:8080`. Centralizar a base URL em c
 | `createStep(suiteId, input)` | `POST /suites/{suiteId}/steps`, JSON StepInput | `201 Step` | Adicionar chamada |
 | `updateStep(id, input)` | `PUT /steps/{id}`, JSON StepInput completo | `200 Step` | Salvar alterações e ordem |
 | `deleteStep(id)` | `DELETE /steps/{id}` | `204 No Content` | Remover step; não tentar parsear body |
-| `startDual(input)` | `POST /runs/dual`, JSON `{ suite_id, base_a, base_b }` | `201 Run` | Iniciar comparação |
-| `startSingle(input)` | `POST /runs/single/start`, JSON `{ suite_id, base }` | `201 Run` (`WAITING_USER`) | Capturar BEFORE |
+| `startDual(input)` | `POST /runs/dual`, JSON `{ suite_id, base_a, base_b }` | `201 Run` (`COMPLETED` ou `FAILED`) | Iniciar comparação |
+| `startSingle(input)` | `POST /runs/single/start`, JSON `{ suite_id, base }` | `201 Run` (`WAITING_USER` ou `FAILED`) | Capturar BEFORE |
 | `getRun(id)` | `GET /runs/{id}` | `200 Run`; `404` | Restaurar estado de uma run conhecida |
-| `continueSingle(id)` | `POST /runs/{id}/continue`, sem body | `200 Run` | Capturar AFTER |
+| `continueSingle(id)` | `POST /runs/{id}/continue`, sem body | `200 Run` (`COMPLETED` ou `FAILED`); `400` se a run não estiver em `WAITING_USER` (inclui `FAILED`) | Capturar AFTER |
+
+**Run `FAILED` (DS-05):** quando um step falha (base inalcançável, timeout, cliente desconectado), a run é gravada como `FAILED` e devolvida com o **código de sucesso** da rota. `FAILED` é um estado válido e final, não um erro HTTP: a SPA navega/atualiza para a tela da run como em qualquer outro estado. Diffs parciais podem existir.
 | `listDiffs(runId)` | `GET /runs/{id}/diffs` | `200`, lista ou `null` | Resultado da execução |
 
 Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Rotas sem body não precisam desse header.
@@ -115,9 +120,9 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 
 **Elementos:**
 
-- Cabeçalho “Suites” e ação principal “Nova suite”.
+- Título da página “Suites” e ação principal “Nova suite”, que é única e fica no cabeçalho da seção “Suas suites”, ao lado do título da lista (DS-04). Enquanto o formulário de criação está aberto, o botão fica oculto.
 - Lista de cards/linhas com nome e ação de abrir.
-- Estado vazio com explicação e ação de criar.
+- Estado vazio só com texto: “Ainda não há suites. Use “Nova suite” para criar a primeira.”, sem um segundo botão “Nova suite” (DS-02 D1, decisão do usuário de 2026-11-16).
 - Loading inicial e erro recuperável com ação de tentar novamente.
 - Criar suite por formulário curto com `name`; após `201`, navegar para `/suites/:id` usando o ID retornado.
 
@@ -134,9 +139,9 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 **Lista de steps:**
 
 - Ordenar por `position` crescente.
-- Cada item mostra posição, método e path.
+- Cada item mostra posição, método e path. A posição aparece como texto visível “Posição N”, nunca como etiqueta numerada (“01”), e o leitor de tela anuncia “Posição N” (DS-02/DS-03).
 - Ação para adicionar step; seleção de item abre o formulário de edição.
-- Remover requer confirmação e usa `DELETE /steps/{id}`; o `204` encerra a ação sem parsear JSON. No diálogo, o botão “Remover step” usa estilo destrutivo próprio (família vermelho/rose, contraste AA no texto e foco visível), distinto do botão primário; “Cancelar” continua recebendo o foco inicial (DS-02, decisão do usuário).
+- Remover requer confirmação e usa `DELETE /steps/{id}`; o `204` encerra a ação sem parsear JSON. No diálogo, o botão “Remover step” usa estilo destrutivo próprio: contorno vermelho (laser) de 2 px, texto claro, sem preenchimento vermelho, contraste AA e foco visível, distinto do botão primário (DS-02, revisto na DS-03; detalhes em [flyer-visual-spec.md](./flyer-visual-spec.md) §4.1). O diálogo não tem botão de fechar (X) e não fecha no clique fora; “Cancelar” recebe o foco inicial.
 - Exibir estado vazio quando a lista vier vazia/nula.
 
 **Formulário de StepInput completo:**
@@ -161,7 +166,7 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 - Atualizações usam `PUT` com todos os campos de StepInput, não atualização parcial.
 - Tratar validação `400`, recurso ausente `404`, mídia inválida `415` e erros não JSON.
 
-**Ação seguinte:** “Executar suite” abre `/runs/new?suiteId=:suiteId`.
+**Ação seguinte:** “Executar suite” abre `/runs/new?suiteId=:suiteId`. Fica no cabeçalho da seção “Steps”, antes de “Adicionar step” (DS-04).
 
 ### 3.3 Configuração de run — `/runs/new`
 
@@ -181,7 +186,7 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 - SINGLE envia `{ "suite_id": "...", "base": "..." }` para `POST /runs/single/start`.
 - Validar presença de suite e bases não vazias no cliente; validação final também pertence ao backend. Não inventar regras adicionais de formato de URL que não constam no contrato.
 - Desabilitar ação enquanto a requisição está em curso, prevenir envio duplicado e mostrar erro recuperável.
-- Após sucesso, navegar para `/runs/:runId` usando o ID retornado; iniciar carregamento do detalhe e diffs.
+- Após sucesso, navegar para `/runs/:runId` usando o ID retornado; iniciar carregamento do detalhe e diffs. Isso vale também quando a run volta `FAILED` (resposta `201`): a falha é mostrada na tela da run, não no formulário.
 
 ### 3.4 Estado da execução — `/runs/:runId`
 
@@ -189,12 +194,14 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 
 **Identidade e navegação (DS-02, decisão do usuário):**
 
-- O título principal (h1) identifica a run pelo modo: “Run DUAL” ou “Run SINGLE”. O estado (“Em andamento”, “Aguardando intervenção”, “Concluída”) aparece em um badge junto ao título, com texto sempre visível (a cor não é o único indicador).
+- O título principal (h1) identifica a run pelo modo: “Run DUAL” ou “Run SINGLE”. O estado (“Em andamento”, “Aguardando intervenção”, “Concluída”, “Falhou”) aparece em um badge (tarja) logo abaixo do título e da descrição, com texto sempre visível (a cor não é o único indicador). Título, descrição, badge e ID ficam no cabeçalho da página; as ações de saída ficam no rodapé do cartão da run (DS-04). Nenhum elemento animado acompanha o estado, para não sugerir atualização automática.
 - O ID da run fica visível em texto selecionável (fonte monoespaçada, quebra em qualquer ponto para não estourar a largura em 360 px) com um botão “Copiar ID” (rótulo acessível “Copiar ID da run”, alvo de no mínimo 44 px).
   - Ao copiar com sucesso: confirmação curta e anunciada (“ID copiado”), sem tirar o foco do botão.
   - Se a cópia falhar ou a área de transferência estiver indisponível: mensagem “Não foi possível copiar. Selecione o ID e copie manualmente.”; o ID continua visível e selecionável.
 - Ação “Voltar para a suite”, apontando para `/suites/:suite_id` da run, sem GET extra. Mantém-se a ação “Ir para suites”. Não há atalho “Nova run desta suite” (não aprovado).
-- Nos estados de carregamento, não encontrada e erro, o h1 continua genérico (“Run”, “Run não encontrada”, “Erro ao carregar run”), porque o modo ainda não é conhecido; o ID vindo da URL pode ser exibido como referência, rotulado como “ID informado”.
+- Os resultados (seção 3.5) aparecem dentro do mesmo cartão da run, depois dos detalhes e avisos e antes das ações de saída (DS-04).
+- Em 360 px, na run SINGLE em `WAITING_USER`, “Continuar e comparar AFTER” deve ficar perto de 960 px do topo (a FE-12 mediu cerca de 998 px, aceito pelo usuário). Para isso, os pares Modo/Estado e Base A/Base B dos metadados ficam lado a lado em todas as larguras ([flyer-visual-spec.md](./flyer-visual-spec.md) §5.4).
+- Nos estados de carregamento, não encontrada e erro, o h1 continua genérico (“Run”, “Run não encontrada”, “Erro ao carregar run”), porque o modo ainda não é conhecido. O ID vindo da URL não é exibido nesses estados (opcional na spec; a implementação o omite, desvio aceito na DS-04).
 
 **DUAL:**
 
@@ -209,22 +216,40 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 - A ação “Continuar e comparar AFTER” chama `POST /runs/{id}/continue` sem body; desabilitar enquanto aguarda resposta.
 - Após `200`, atualizar o estado e carregar os diffs; o fluxo esperado termina em `COMPLETED`.
 - Manter o estado WAITING_USER visível em falha recuperável da continuação, permitindo tentar de novo sem iniciar outra run.
+- Se `/continue` responder `200` com a run em `FAILED`, mostrar a tela FAILED (abaixo); não é falha da continuação.
+
+**FAILED (DUAL e SINGLE, DS-05):**
+
+- Tarja e item Estado com “Falhou”. A tarja é ink, igual à de “Concluída”; o texto diferencia os dois estados.
+- Aviso de erro (tom laser, `role="alert"`) com título “Execução falhou” e a frase “A execução foi interrompida por uma falha. Os resultados abaixo, se houver, são parciais.”.
+- Se a run trouxer `error` como texto não vazio, o aviso acrescenta “Detalhe técnico informado pelo serviço:” e o texto cru num bloco monoespaçado que preserva quebras de linha e quebra palavras longas. Sem `error`, só a frase.
+- **Exceção à regra de não expor URL (seção 3.7 e regras transversais):** aquela regra vale para erros HTTP do cliente (rede, 5xx). O `error` da run é dado de uma resposta `2xx` do contrato e é exibido como veio, mesmo com URL do step ou mensagem interna.
+- Carregar os diffs como em `COMPLETED` (seção 3.5), tratando-os como parciais.
+- Ações: só “Voltar para a suite” e “Ir para suites”. Sem “Atualizar status” (FAILED é final), sem “Continuar” (o contrato responde `400`) e sem atalho de nova run.
+- Se “Atualizar status” de uma run `RUNNING` devolver `FAILED`, a tela passa ao estado FAILED.
+- Limitações aceitas: o `role="alert"` anuncia o aviso também ao abrir uma run FAILED antiga, não só na transição; o bloco do erro não tem altura máxima, então um texto longo alonga o cartão.
 
 ### 3.5 Resultado e diffs
 
-**Dados:** `Run` + `Diff[]`; carregar suite steps para resolver `step_id` em método/path.
+**Dados:** `Run` + `Diff[]`; carregar suite steps para resolver `step_id` em método/path. A seção aparece em `COMPLETED` e em `FAILED` (DS-05).
 
 **Apresentar:**
 
 - Modo, estado, suite e bases presentes na resposta Run; data/hora de `created_at`.
-- Um bloco ordenado por step/diff, com método/path se o step estiver disponível.
-- `passed` como “body igual”/“body diferente”, não como sucesso geral de API.
+- Um bloco ordenado por step/diff, com método/path se o step estiver disponível. Enquanto os steps carregam, o título do bloco mostra “Carregando step…”. Se a lista de steps falhar ou não houver correspondência, o título cai no fallback com o identificador (“Step xxxxxxxx…”) (DS-02 D3).
+- Resumo da lista em uma linha de texto (parágrafo próprio, `p.results-summary`) com concordância correta, por exemplo “3 entradas · 2 com body igual · 1 com body diferente” (DS-02 D4; sem números em destaque, DS-04).
+- Em `FAILED`, logo após o resumo: “A execução falhou antes de concluir todos os steps; estes são apenas os resultados registrados até a falha.”.
+- Cada diff é um item de lista (`li`) em caixa, dentro de uma lista sem marcadores (implementação da FE-12, registrada na DS-05).
+- Todos os blocos de diff ficam abertos; não há sanfona (DS-03).
+- `passed` como “body igual”/“body diferente”, não como sucesso geral de API. Nunca usar vermelho para “Body diferente”: diferença é evidência, não defeito.
 - `summary` e diff formatado a partir da string `diff_json`. Fazer parse com tratamento de erro; para conteúdo não interpretável, mostrar `summary` e conteúdo bruto escapado como fallback claramente rotulado.
 - `delta_latency_ms` e `delta_bytes`, preservando sinal e usando rótulos coerentes com modo: B − A para DUAL, AFTER − BEFORE para SINGLE.
 - Rótulos dos lados de cada mudança do `diff_json` (DS-02, decisão do usuário):
   - SINGLE: “BEFORE” e “AFTER”, mesma terminologia do restante da UI e do contrato.
   - DUAL: manter “before” e “after” como vêm do backend, com uma nota neutra uma vez por seção de resultados: “Em DUAL, before/after são os lados informados pelo backend; a correspondência com as bases A e B ainda não foi confirmada.” Não rotular como A/B.
-- Estado vazio para lista nula/vazia de diffs.
+  - Os rótulos são exibidos exatamente com essa caixa, sem transformação para maiúsculas por CSS (DS-03: no código anterior, o `uppercase` fazia o before/after do DUAL parecer BEFORE/AFTER).
+- As áreas roláveis de mudanças e de conteúdo bruto recebem foco pelo teclado e têm rótulo acessível.
+- Estado vazio para lista nula/vazia de diffs: “A API não retornou entradas de diff para esta run.” em `COMPLETED` e “Nenhuma comparação foi registrada antes da falha.” em `FAILED`.
 
 **Não exibir até o backend expor esses dados:** status HTTP por snapshot, bodies completos de cada base/momento, hash bruto, latência/bytes absolutos por base. Não usar `passed` para inferir status HTTP ou resultado de negócio.
 
@@ -242,14 +267,14 @@ Todos os `POST`/`PUT` com body devem enviar `Content-Type: application/json`. Ro
 
 **Objetivo:** orientar quando a URL cliente não corresponde a uma tela conhecida.
 
-**Conteúdo:** título curto (“Página não encontrada”), explicação sem detalhes internos e ação principal “Ir para suites” apontando para `/suites`. Uma ação secundária “Voltar” pode usar o histórico do navegador; se não houver destino útil, a página ainda deve oferecer saída.
+**Conteúdo:** título curto (“Página não encontrada”), explicação sem detalhes internos e ação principal “Ir para suites” apontando para `/suites`. Sem eyebrow nem rótulo acima do título (DS-03: nenhuma tela tem eyebrow, o que resolve DS02-12; mantido na DS-04). Título, explicação e ação ficam juntos num único cartão. Uma ação secundária “Voltar” pode usar o histórico do navegador; se não houver destino útil, a página ainda deve oferecer saída.
 
 **Comportamento:**
 
 - Configurar como rota fallback do roteador frontend; não criar chamada para endpoint `/404`.
 - Para `GET /suites/{id}` ou `GET /runs/{id}` que responda `404`, apresentar estado de recurso não encontrado no contexto da tela (com retorno para suites). Pode compartilhar o visual, mas deve preservar a causa e não tratar a URL como rota cliente desconhecida.
 - Para `404` ao submeter uma ação, manter formulário/contexto e mostrar erro recuperável apropriado; não redirecionar cegamente para o fallback.
-- Não incluir status HTTP, stack trace, URL interna ou payload bruto na mensagem de usuário.
+- Não incluir status HTTP, stack trace, URL interna ou payload bruto na mensagem de usuário. Exceção: o `error` de uma run `FAILED`, que é dado de resposta `2xx` (seção 3.4).
 
 **Critério de aceite:** rota cliente desconhecida renderiza o fallback e oferece navegação para `/suites`; suite/run inexistente é explicada como recurso ausente, sem crash ou perda de saída.
 
@@ -283,3 +308,4 @@ Itens abaixo devem ser isolados para não exigir uma implementação inventada:
 - Rotas cliente desconhecidas (incluindo `/login`) exibem 404 com saída para suites; login permanece só no Figma e não bloqueia o MVP.
 - Listas nulas, `204`, erros JSON e erros não JSON não causam tela de sucesso falsa nem crash de parse.
 - Estados de loading, vazio, erro, not-found e `WAITING_USER` são visíveis e recuperáveis conforme o fluxo.
+- Run `FAILED` (DS-05) é exibida como estado final válido, com o aviso de falha, o `error` quando houver, os diffs parciais e só as ações de saída.

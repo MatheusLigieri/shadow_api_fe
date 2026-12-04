@@ -77,7 +77,7 @@ export function deltaFormula(mode: RunMode): string {
 
 export function sideLabels(mode: RunMode): { before: string; after: string } {
   return mode === "SINGLE"
-    ? { before: "Anterior", after: "Posterior" }
+    ? { before: "BEFORE", after: "AFTER" }
     : { before: "before", after: "after" };
 }
 

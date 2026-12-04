@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { Cluster, Notice, Tarja, type TarjaProps } from "flyer-react";
 import { continueSingle, getRun, type Run } from "../api";
 import { Button } from "../components/Button";
 import { Message } from "../components/Message";
@@ -8,9 +9,7 @@ import { SkeletonList } from "../components/Skeleton";
 import { useRequest } from "../hooks/useRequest";
 import { useSubmit } from "../hooks/useSubmit";
 import { ResultsSection } from "./run/ResultsSection";
-
-const surfaceClassName =
-  "rounded-2xl border border-white/8 bg-slate-900/70 p-5 shadow-2xl shadow-black/10 sm:p-8";
+import { RunId } from "./run/RunId";
 
 function isCompleteRun(value: Run, expectedId: string): boolean {
   return (
@@ -19,9 +18,14 @@ function isCompleteRun(value: Run, expectedId: string): boolean {
     (value.mode === "DUAL" || value.mode === "SINGLE") &&
     (value.status === "RUNNING" ||
       value.status === "WAITING_USER" ||
-      value.status === "COMPLETED") &&
+      value.status === "COMPLETED" ||
+      value.status === "FAILED") &&
     typeof value.created_at === "string"
   );
+}
+
+function isFinished(run: Run): boolean {
+  return run.status === "COMPLETED" || run.status === "FAILED";
 }
 
 function formatCreatedAt(value: string): string {
@@ -32,8 +36,21 @@ function formatCreatedAt(value: string): string {
 function statusLabel(run: Run): string {
   if (run.status === "RUNNING") return "Em andamento";
   if (run.status === "WAITING_USER") return "Aguardando intervenção";
+  if (run.status === "FAILED") return "Falhou";
   return "Concluída";
 }
+
+function statusTarja(run: Run): TarjaProps["variant"] {
+  if (run.status === "RUNNING") return "outline";
+  if (run.status === "WAITING_USER") return "accent";
+  return "ink";
+}
+
+const goToSuites = (
+  <Button to="/suites" variant="secondary">
+    Ir para suites
+  </Button>
+);
 
 export function RunPage() {
   const { runId = "" } = useParams();
@@ -91,7 +108,7 @@ export function RunPage() {
     if (!updated) {
       return;
     }
-    if (!isCompleteRun(updated, runId) || updated.status !== "COMPLETED") {
+    if (!isCompleteRun(updated, runId) || !isFinished(updated)) {
       setContinueInvalid(true);
       return;
     }
@@ -106,13 +123,9 @@ export function RunPage() {
       <>
         <PageHeader
           description="Carregando os dados da execução."
-          eyebrow="Execução"
           title="Run"
         />
-        <section
-          aria-label="Estado da execução"
-          className={surfaceClassName}
-        >
+        <section aria-label="Estado da execução" className="surface">
           <SkeletonList label="Carregando execução..." rows={2} />
         </section>
       </>
@@ -129,25 +142,26 @@ export function RunPage() {
               ? "Não encontramos uma execução com este identificador."
               : "Não foi possível carregar os dados da execução."
           }
-          eyebrow="Execução"
           title={notFound ? "Run não encontrada" : "Erro ao carregar run"}
         />
-        <section className={`${surfaceClassName} grid justify-items-start gap-4`}>
+        <section className="surface">
           {!notFound && (
-            <Message tone="error">
+            <Message
+              action={
+                <Button
+                  onClick={request.reload}
+                  type="button"
+                  variant="secondary"
+                >
+                  Tentar novamente
+                </Button>
+              }
+              tone="error"
+            >
               {request.error?.message ?? "Não foi possível carregar a run."}
             </Message>
           )}
-          <div className="flex flex-wrap gap-3">
-            {!notFound && (
-              <Button onClick={request.reload} type="button">
-                Tentar novamente
-              </Button>
-            )}
-            <Button to="/suites" variant="secondary">
-              Ir para suites
-            </Button>
-          </div>
+          <Cluster className="surface__foot">{goToSuites}</Cluster>
         </section>
       </>
     );
@@ -158,21 +172,20 @@ export function RunPage() {
       <>
         <PageHeader
           description="O serviço não retornou os dados esperados para esta execução."
-          eyebrow="Execução"
           title="Resposta inesperada"
         />
-        <section className={`${surfaceClassName} grid justify-items-start gap-4`}>
-          <Message tone="error">
+        <section className="surface">
+          <Message
+            action={
+              <Button onClick={request.reload} type="button" variant="secondary">
+                Tentar novamente
+              </Button>
+            }
+            tone="error"
+          >
             Não foi possível confirmar o estado da run. Tente novamente.
           </Message>
-          <div className="flex flex-wrap gap-3">
-            <Button onClick={request.reload} type="button">
-              Tentar novamente
-            </Button>
-            <Button to="/suites" variant="secondary">
-              Ir para suites
-            </Button>
-          </div>
+          <Cluster className="surface__foot">{goToSuites}</Cluster>
         </section>
       </>
     );
@@ -184,24 +197,29 @@ export function RunPage() {
 
   const isWaiting =
     displayedRun.mode === "SINGLE" && displayedRun.status === "WAITING_USER";
+  const isUnexpectedWaiting =
+    displayedRun.mode === "DUAL" && displayedRun.status === "WAITING_USER";
   const canRefresh = displayedRun.status === "RUNNING";
+  const suitePath = `/suites/${encodeURIComponent(displayedRun.suite_id)}`;
 
   return (
     <>
       <PageHeader
         description="Acompanhe o estado da execução."
-        eyebrow={
-          displayedRun.mode === "DUAL" ? "Comparação DUAL" : "Execução SINGLE"
+        meta={
+          <>
+            <Tarja variant={statusTarja(displayedRun)}>
+              {statusLabel(displayedRun)}
+            </Tarja>
+            <RunId id={displayedRun.id} />
+          </>
         }
-        title={statusLabel(displayedRun)}
+        title={`Run ${displayedRun.mode}`}
       />
 
-      <section
-        aria-label="Estado da execução"
-        className={`${surfaceClassName} grid gap-6`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-white">Detalhes da run</h2>
+      <section aria-label="Estado da execução" className="surface">
+        <div className="surface__head">
+          <h2>Detalhes da run</h2>
           {canRefresh && (
             <Button
               disabled={refresh.pending}
@@ -214,71 +232,42 @@ export function RunPage() {
           )}
         </div>
 
-        <dl className="grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-white/8 bg-slate-950/40 p-4">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Modo
-            </dt>
-            <dd className="mt-1 font-medium text-slate-100">
-              {displayedRun.mode}
-            </dd>
+        <dl className="meta-grid">
+          <div className="meta-grid__half">
+            <dt>Modo</dt>
+            <dd>{displayedRun.mode}</dd>
           </div>
-          <div className="rounded-xl border border-white/8 bg-slate-950/40 p-4">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Estado
-            </dt>
-            <dd className="mt-1 font-medium text-slate-100">
-              {statusLabel(displayedRun)}
-            </dd>
+          <div className="meta-grid__half">
+            <dt>Estado</dt>
+            <dd>{statusLabel(displayedRun)}</dd>
           </div>
-          <div className="rounded-xl border border-white/8 bg-slate-950/40 p-4">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Suite
-            </dt>
-            <dd className="mt-1">
-              <Link
-                className="inline-flex min-h-11 min-w-11 items-center break-all font-mono text-sm text-cyan-200 hover:text-cyan-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200"
-                to={`/suites/${encodeURIComponent(displayedRun.suite_id)}`}
-              >
+          <div>
+            <dt>Suite</dt>
+            <dd>
+              <Link className="mono" to={suitePath}>
                 {displayedRun.suite_id}
               </Link>
             </dd>
           </div>
-          <div className="rounded-xl border border-white/8 bg-slate-950/40 p-4">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-              Criada em
-            </dt>
-            <dd className="mt-1 text-sm text-slate-100">
-              {formatCreatedAt(displayedRun.created_at)}
-            </dd>
+          <div>
+            <dt>Criada em</dt>
+            <dd>{formatCreatedAt(displayedRun.created_at)}</dd>
           </div>
           {displayedRun.mode === "DUAL" ? (
             <>
-              <div className="rounded-xl border border-white/8 bg-slate-950/40 p-4">
-                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  Base A
-                </dt>
-                <dd className="mt-1 break-all text-sm text-slate-100">
-                  {displayedRun.base_a || "—"}
-                </dd>
+              <div className="meta-grid__half">
+                <dt>Base A</dt>
+                <dd className="mono">{displayedRun.base_a || "—"}</dd>
               </div>
-              <div className="rounded-xl border border-white/8 bg-slate-950/40 p-4">
-                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  Base B
-                </dt>
-                <dd className="mt-1 break-all text-sm text-slate-100">
-                  {displayedRun.base_b || "—"}
-                </dd>
+              <div className="meta-grid__half">
+                <dt>Base B</dt>
+                <dd className="mono">{displayedRun.base_b || "—"}</dd>
               </div>
             </>
           ) : (
-            <div className="rounded-xl border border-white/8 bg-slate-950/40 p-4 sm:col-span-2">
-              <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                Base
-              </dt>
-              <dd className="mt-1 break-all text-sm text-slate-100">
-                {displayedRun.base_single || "—"}
-              </dd>
+            <div className="meta-grid__wide">
+              <dt>Base</dt>
+              <dd className="mono">{displayedRun.base_single || "—"}</dd>
             </div>
           )}
         </dl>
@@ -297,15 +286,22 @@ export function RunPage() {
         )}
 
         {canRefresh && (
-          <Message>
+          <Message live>
             Esta execução ainda está em andamento. Atualize o status quando
             quiser consultar novamente.
           </Message>
         )}
 
+        {isUnexpectedWaiting && (
+          <Message title="Estado não previsto" tone="note">
+            O serviço informou um estado não previsto para uma run DUAL. Não há
+            ação disponível nesta tela.
+          </Message>
+        )}
+
         {isWaiting && (
-          <div className="grid gap-4">
-            <Message tone="warning">
+          <>
+            <Message title="Intervenção externa" tone="note">
               Execute a intervenção necessária fora do Shadow API. Quando
               estiver concluída, continue para comparar o estado AFTER com o
               BEFORE.
@@ -323,7 +319,7 @@ export function RunPage() {
               </Message>
             )}
             {continuation.pending && (
-              <Message>
+              <Message live>
                 Continuando a execução e comparando os estados...
               </Message>
             )}
@@ -338,18 +334,38 @@ export function RunPage() {
                   : "Continuar e comparar AFTER"}
               </Button>
             </div>
-          </div>
+          </>
         )}
 
-        {displayedRun.status === "COMPLETED" && (
-          <ResultsSection key={displayedRun.id} run={displayedRun} />
+        {displayedRun.status === "FAILED" && (
+          <Notice role="alert" title="Execução falhou" tone="laser">
+            <p>
+              A execução foi interrompida por uma falha. Os resultados abaixo,
+              se houver, são parciais.
+            </p>
+            {typeof displayedRun.error === "string" && displayedRun.error && (
+              <>
+                <p>Detalhe técnico informado pelo serviço:</p>
+                <pre className="run-error mono">{displayedRun.error}</pre>
+              </>
+            )}
+          </Notice>
         )}
 
-        <div>
-          <Button to="/suites" variant="secondary">
-            Ir para suites
+        {isFinished(displayedRun) && (
+          <ResultsSection
+            failed={displayedRun.status === "FAILED"}
+            key={displayedRun.id}
+            run={displayedRun}
+          />
+        )}
+
+        <Cluster className="surface__foot">
+          <Button to={suitePath} variant="secondary">
+            Voltar para a suite
           </Button>
-        </div>
+          {goToSuites}
+        </Cluster>
       </section>
     </>
   );

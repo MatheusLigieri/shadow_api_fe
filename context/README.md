@@ -5,7 +5,7 @@ Documentação organizada por responsabilidade. Cada área é mantida pelo seu r
 | Pasta | Responsabilidade | Responsável | Conteúdo |
 |---|---|---|---|
 | [owner/](./owner/) | Produto, escopo, decisões, coordenação | Agente **Owner** (sessão principal) | **[estado atual e retomada](./owner/status.md)**, [visão do produto](./owner/product-overview.md), [resumo para o time](./owner/team-brief.md), [registro de acontecimentos](./owner/project-log.md), [protocolo entre agentes](./owner/agent-protocol.md) |
-| [design/](./design/) | Telas, fluxos, estados e Figma | Agente **Design** (`.claude/agents/design.md`) | [especificação das telas](./design/frontend-screen-spec.md), [estados das telas](./design/screen-states.md), [revisão visual](./design/visual-review.md) |
+| [design/](./design/) | Telas, fluxos, estados e Figma | Agente **Design** (`.claude/agents/design.md`) | [especificação das telas](./design/frontend-screen-spec.md), [estados das telas](./design/screen-states.md), [revisão visual](./design/visual-review.md), [spec visual flyer](./design/flyer-visual-spec.md) |
 | [frontend/](./frontend/) | Implementação da SPA | Agente **Front-End** (`.claude/agents/frontend.md`) | [backlog](./frontend/frontend-tasks.md), [diretrizes técnicas](./frontend/frontend-agent-technical-guidelines.md) |
 | [backend/](./backend/) | Contrato da API (somente referência) | Externo — fora do escopo do projeto | [contrato da API](./backend/backend-api.md) |
 | [infra/](./infra/) | Docker, Docker Compose, ambientes, CI/CD | Agente **Infra** (`.claude/agents/infra.md`) | [escopo e pendências](./infra/README.md), [tarefas](./infra/infra-tasks.md) |

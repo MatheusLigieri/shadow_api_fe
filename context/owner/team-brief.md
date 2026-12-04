@@ -22,7 +22,7 @@ Os resultados são evidências para investigação. Diferença ou igualdade de b
 |---|---|
 | Framework e build | React + TypeScript + Vite, SPA |
 | Navegação | React Router |
-| UI | Tailwind CSS e componentes próprios |
+| UI | `flyer-react` (estilo club flyer, pasta irmã `flyer-stylesheet`) e componentes próprios com as classes do flyer; sem Tailwind |
 | API/estado remoto | `fetch` e hooks próprios |
 | Testes | Vitest + Testing Library + jsdom (FE-09), sem rede; E2E adiado |
 

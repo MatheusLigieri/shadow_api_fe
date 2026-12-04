@@ -87,14 +87,14 @@ export function StepForm({
   return (
     <form
       aria-label={editing ? "Editar step" : "Novo step"}
-      className="grid gap-4 rounded-xl border border-cyan-200/15 bg-slate-950/40 p-4"
+      className="step-form"
       noValidate
       onSubmit={handleSubmit}
     >
-      <h3 className="text-base font-semibold text-white">
+      <h3 className="step-form__title">
         {editing ? "Editar step" : "Novo step"}
       </h3>
-      <div className="grid gap-4 sm:grid-cols-[10rem_1fr_8rem]">
+      <div className="step-form__grid">
         <SelectField
           label="Método"
           onChange={(event) =>
@@ -137,13 +137,13 @@ export function StepForm({
         onChange={(event) => update("bodyText", event.target.value)}
         value={values.bodyText}
       />
-      <p className="text-xs text-slate-400">
+      <p className="field__hint">
         Extractors não são editáveis nesta versão
         {editing?.extractors_json ? " e serão preservados" : ""}; também ainda
         não são executados pelo runner.
       </p>
       {errorMessage && <Message tone="error">{errorMessage}</Message>}
-      <div className="flex flex-wrap gap-3">
+      <div className="cluster">
         <Button disabled={save.pending} type="submit">
           {save.pending ? "Salvando..." : "Salvar step"}
         </Button>

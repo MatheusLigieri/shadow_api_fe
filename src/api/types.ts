@@ -9,7 +9,7 @@ export type HttpMethod =
 
 export type RunMode = "DUAL" | "SINGLE";
 
-export type RunStatus = "RUNNING" | "WAITING_USER" | "COMPLETED";
+export type RunStatus = "RUNNING" | "WAITING_USER" | "COMPLETED" | "FAILED";
 
 export interface Suite {
   id: string;
@@ -44,6 +44,7 @@ export interface Run {
   base_a?: string | null;
   base_b?: string | null;
   base_single?: string | null;
+  error?: string | null;
   created_at: string;
 }
 

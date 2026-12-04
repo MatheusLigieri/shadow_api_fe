@@ -68,9 +68,9 @@ StepInput:
 
 | Metodo | Rota | Sucesso | Uso |
 |---|---|---|---|
-| `POST` | `/runs/dual` | `201` Run em `COMPLETED` | Executa cada step nas bases A e B e cria snapshots/diff. |
-| `POST` | `/runs/single/start` | `201` Run em `WAITING_USER` | Executa e salva os snapshots `BEFORE`. |
-| `POST` | `/runs/{id}/continue` | `200` Run em `COMPLETED` | Executa os snapshots `AFTER` e calcula diffs; nao exige body. |
+| `POST` | `/runs/dual` | `201` Run em `COMPLETED` ou `FAILED` | Executa cada step nas bases A e B e cria snapshots/diff. |
+| `POST` | `/runs/single/start` | `201` Run em `WAITING_USER` ou `FAILED` | Executa e salva os snapshots `BEFORE`. |
+| `POST` | `/runs/{id}/continue` | `200` Run em `COMPLETED` ou `FAILED` | Executa os snapshots `AFTER` e calcula diffs; nao exige body. `400` se a run nao estiver em `WAITING_USER` (inclui `FAILED`). |
 | `GET` | `/runs/{id}` | `200` Run | Consulta estado e configuracao da run; `404` se nao encontrada. |
 | `GET` | `/runs/{id}/diffs` | `200` lista de Diff | Consulta comparacoes da run. |
 
@@ -108,7 +108,10 @@ Run:
 ```
 
 - `mode`: `DUAL` ou `SINGLE`.
-- Estados persistidos: `RUNNING`, `WAITING_USER`, `COMPLETED`.
+- Estados persistidos: `RUNNING`, `WAITING_USER`, `COMPLETED`, `FAILED` (shadow_api PR #2, 2026-11-30).
+- `error` (string, opcional): presente apenas em `FAILED`, com o motivo tecnico cru (ex.: `Get "http://mock:9999/product": dial tcp ...: connect: connection refused`). Pode conter a URL do step e erros internos.
+- Quando um step falha (base inalcancavel, timeout), a run e gravada como `FAILED` e devolvida com o codigo de sucesso da rota; `500` so ocorre se o status `FAILED` nao puder ser gravado. Se o cliente desconectar durante a execucao, a run tambem fica `FAILED`.
+- Diffs dos steps anteriores a falha podem existir; um SINGLE que falhou no BEFORE nao tem diffs.
 - DUAL executa sincronamente: o request so retorna depois que os steps acabam. `RUNNING` e um estado intermediario persistido.
 - SINGLE requer `POST /runs/{id}/continue` quando a etapa externa entre BEFORE e AFTER estiver concluida.
 - `base_a`, `base_b` e `base_single` dependem do modo e podem ser omitidos quando nulos.

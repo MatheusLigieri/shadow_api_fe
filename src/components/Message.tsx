@@ -1,27 +1,32 @@
 import type { ReactNode } from "react";
+import { Notice } from "flyer-react";
 
-type MessageTone = "info" | "warning" | "success" | "error";
+type MessageTone = "info" | "note" | "error";
 
 interface MessageProps {
   children: ReactNode;
   tone?: MessageTone;
+  title?: string;
+  // Anuncia o aviso quando ele aparece ou muda após uma ação.
+  live?: boolean;
+  action?: ReactNode;
 }
 
-const toneClasses: Record<MessageTone, string> = {
-  info: "border-cyan-200/15 bg-cyan-200/6 text-cyan-50",
-  warning: "border-amber-200/20 bg-amber-300/10 text-amber-100",
-  success: "border-emerald-200/20 bg-emerald-300/10 text-emerald-100",
-  error: "border-rose-200/20 bg-rose-300/10 text-rose-100",
-};
+const NOTICE_TONE = { info: "accent", note: "ink", error: "laser" } as const;
 
-export function Message({ children, tone = "info" }: MessageProps) {
+export function Message({
+  children,
+  tone = "info",
+  title,
+  live = false,
+  action,
+}: MessageProps) {
+  const role = tone === "error" ? "alert" : live ? "status" : undefined;
+
   return (
-    <div
-      aria-live={tone === "error" ? "assertive" : "polite"}
-      className={`rounded-xl border px-4 py-3 text-sm leading-6 ${toneClasses[tone]}`}
-      role={tone === "error" ? "alert" : "status"}
-    >
-      {children}
-    </div>
+    <Notice role={role} title={title} tone={NOTICE_TONE[tone]}>
+      <p>{children}</p>
+      {action}
+    </Notice>
   );
 }

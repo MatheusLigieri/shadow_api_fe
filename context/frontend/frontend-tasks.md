@@ -10,7 +10,7 @@ As diretrizes de execução e comunicação do agente Front-End estão em [front
 |---|---|
 | Aplicação | React + TypeScript + Vite, como SPA |
 | Rotas | React Router |
-| Estilos | Tailwind CSS e componentes próprios |
+| Estilos | `flyer-react` (dependência local `file:../flyer-stylesheet/react`, instalada como cópia via `.npmrc` `install-links=true`), CSS do app em `src/styles.css` e componentes próprios; Tailwind removido na FE-11 |
 | Requisições e estado remoto | `fetch` nativo com hooks próprios; sem TanStack Query ou Axios |
 | Testes | Vitest + Testing Library + jsdom (FE-09); `npm.cmd run test`; `fetch` sempre substituído, sem rede. E2E (Playwright) adiado |
 | Base da API | Configurável no cliente, com `http://localhost:8080` como valor local documentado |
@@ -19,7 +19,7 @@ Não adicionar autenticação simulada, histórico de runs, operações de suite
 
 ## Backlog
 
-**Status geral (2026-10-16):** FE-01 a FE-09 concluídas e aceitas. FE-10 proposta (aguarda liberação do usuário); ver [status.md](../owner/status.md) para pendências.
+**Status geral (2026-11-16):** FE-01 a FE-09 concluídas e aceitas. FE-10 absorvida pela FE-11. FE-11 executada, aguardando aceite do usuário; ver [status.md](../owner/status.md) para pendências.
 ### FE-01 — Inicializar a aplicação e a navegação
 
 **Prioridade:** P0  
@@ -138,13 +138,40 @@ Não adicionar autenticação simulada, histórico de runs, operações de suite
 
 ### FE-10 — Ajustes da revisão visual (DS-02)
 
-**Status:** proposta; não iniciar sem liberação do usuário.  
+**Status:** absorvida pela FE-11 (decisão do usuário, 2026-11-16).  
 **Depende de:** DS-02 ([visual-review.md](../design/visual-review.md))
 
 - Prontos (decididos): FE-P1 identidade da run (h1, badge, ID copiável), FE-P2 "Voltar para a suite", FE-P3 DUAL em WAITING_USER, FE-P4 rótulos BEFORE/AFTER e nota DUAL, FE-P5 botão destrutivo, FE-P8 rótulo acessível da posição.
 - Aguardam decisão: FE-P6 eyebrow do 404, FE-P7 botão duplicado na lista vazia, FE-P9 carregamento dos rótulos dos cards, FE-P10 concordância do resumo.
 
 **Aceite:** conforme spec atualizada em `context/design/`; testes da FE-09 atualizados e passando; build OK.
+
+### FE-11 — Migração visual para o flyer-react
+
+**Status:** executada em 2026-11-16; aguarda aceite do usuário.  
+**Depende de:** DS-03 ([flyer-visual-spec.md](../design/flyer-visual-spec.md)); o build Docker depende da INF-02.
+
+- Dependência `flyer-react` local (`file:../flyer-stylesheet/react`), instalada como cópia (`.npmrc` com `install-links=true`); o `dist` do pacote precisa ser gerado antes do install. `resolve.dedupe` de `react`/`react-dom` no `vite.config.ts` como proteção.
+- Archivo pelo Google Fonts no `index.html` e `class="flyer-frame"` no body. Overrides de tokens e CSS do app em `src/styles.css`, carregado depois de `flyer-react/style.css`.
+- Navegação: topbar montada no app com as classes do flyer e `Link`/`NavLink`; botões de rota são `Link` com classes `btn`. `Topbar`, `TopbarLink`, `Button href` e `Dialog` do flyer-react não são usados.
+- Campos, `ConfirmDialog`, skeleton e botão destrutivo (`.btn-danger`) próprios, com as classes do flyer. `Loading.tsx` removido.
+- Itens FE-P1 a FE-P10 da FE-10 implementados conforme a DS-03.
+- Testes: polyfill de `showModal`/`close` em `src/test/setup.ts` e testes do `ConfirmDialog`; 11 arquivos, 76 testes.
+- Tailwind (`tailwindcss`, `@tailwindcss/vite`) removido.
+
+**Aceite:** telas conforme a DS-03 em 360 e 1280 px; navegação SPA sem recarga; build e testes verdes.
+
+### FE-12 — Layout compacto pré-migração com a identidade flyer
+
+**Status:** executada em 2026-11-16; aguarda aceite do usuário.  
+**Depende de:** FE-11; spec atualizada pelo Design (DS-04).
+
+- Volta à estrutura das telas do commit `1b17cf5`: header com o quadrado "S", "Shadow API" e "Comparação de respostas" à esquerda e "Suites" à direita (não fixo); contêiner de 72rem; `PageHeader` com h1 e descrição, sem eyebrow, com `meta` opcional; conteúdo em cartões `.surface` com caixas de item; skeleton em caixas. Moldura, SkipLink e footer mantidos.
+- Saem `Hero`, `Marquee`, `Stats`, `PageSection` e o espaçamento de seção 56/48/32 px.
+- Suites: "Nova suite" no cabeçalho da seção "Suas suites"; o estado vazio fica só com texto. Steps: "Executar suite" e "Adicionar step" no cabeçalho da seção. Modo em dois cartões. Run: tarja e ID com "Copiar ID" abaixo do h1; metadados em caixas de duas colunas (até 40rem, Modo/Estado e Base A/Base B lado a lado); resultados dentro do cartão da run, com resumo em uma linha; "Voltar para a suite" e "Ir para suites" no rodapé do cartão.
+- Comportamento, textos e decisões da DS-02/FE-10 mantidos. Tailwind continua removido; nenhuma dependência nova.
+
+**Aceite:** telas no layout compacto em 360 e 1280 px, sem overflow horizontal; build e testes verdes.
 
 ## Fora do MVP / decisões futuras
 

@@ -1,31 +1,41 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { cx } from "flyer-react";
 
-const buttonClassName =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-cyan-200/20 bg-cyan-200 px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-cyan-100 focus-visible:outline-2 focus-visible:outline-offset-2   focus-visible:outline-cyan-200 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-cyan-200";
+type Variant = "primary" | "secondary" | "accent" | "danger";
+type Size = "md" | "sm";
 
-  const secondaryClassName =
-    "inline-flex min-h-11 items-center justify-center rounded-lg border border-white/15 bg-transparent px-4 py-2 text-sm font-semibold text-slate-200 transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200 disabled:cursor-not-allowed disabled:opacity-60";
+interface ButtonProps extends ComponentProps<"button"> {
+  children: ReactNode;
+  to?: never;
+  variant?: Variant;
+  size?: Size;
+}
 
-  interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-    children: ReactNode;
-    to?: never;
-    variant?: "primary" | "secondary";
-  }
+interface ButtonLinkProps {
+  children: ReactNode;
+  to: string;
+  variant?: Variant;
+  size?: Size;
+  "aria-label"?: string;
+}
 
-  interface ButtonLinkProps {
-    children: ReactNode;
-    to: string;
-    variant?: "primary" | "secondary";
-  }
+function buttonClassName(variant: Variant = "primary", size: Size = "md") {
+  return cx(
+    "btn",
+    variant === "secondary" && "btn--quiet",
+    variant === "accent" && "btn--accent",
+    variant === "danger" && "btn-danger",
+    size === "sm" && "btn--sm",
+  );
+}
 
 export function Button(props: ButtonProps | ButtonLinkProps) {
   if (typeof props.to === "string") {
     return (
       <Link
-        className={
-          props.variant === "secondary" ? secondaryClassName : buttonClassName
-        }
+        aria-label={props["aria-label"]}
+        className={buttonClassName(props.variant, props.size)}
         to={props.to}
       >
         {props.children}
@@ -33,11 +43,11 @@ export function Button(props: ButtonProps | ButtonLinkProps) {
     );
   }
 
-  const { children, className, variant, ...buttonProps } = props;
+  const { children, className, variant, size, ...buttonProps } = props;
 
   return (
     <button
-      className={`${variant === "secondary" ? secondaryClassName : buttonClassName} ${className ?? ""}`}
+      className={cx(buttonClassName(variant, size), className)}
       {...buttonProps}
     >
       {children}

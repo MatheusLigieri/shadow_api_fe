@@ -1,3 +1,4 @@
+import { Tarja } from "flyer-react";
 import type { RunMode } from "../../api";
 import {
   deltaFormula,
@@ -11,114 +12,111 @@ import {
 interface DiffCardProps {
   entry: DiffEntry;
   mode: RunMode;
+  stepsLoading?: boolean;
 }
 
-function DiffContent({ raw, mode }: { raw: unknown; mode: RunMode }) {
+function DiffContent({
+  raw,
+  mode,
+  label,
+}: {
+  raw: unknown;
+  mode: RunMode;
+  label: string;
+}) {
   const parsed = parseDiffJson(raw);
   const labels = sideLabels(mode);
 
   if (parsed.kind === "empty") {
-    return <p className="text-sm text-slate-400">Nenhuma mudança registrada.</p>;
+    return <p className="diff__empty">Nenhuma mudança registrada.</p>;
   }
 
   if (parsed.kind === "changes") {
     return (
-      <ul className="grid max-h-80 gap-2 overflow-auto">
-        {parsed.changes.map((change, index) => (
-          <li
-            className="rounded-lg border border-white/8 bg-slate-950/50 p-3 text-sm"
-            key={index}
-          >
-            <p className="break-all font-mono text-cyan-200">{change.path}</p>
-            <dl className="mt-2 grid gap-1 sm:grid-cols-2">
-              <div>
-                <dt className="text-xs uppercase tracking-wide text-slate-400">
-                  {labels.before}
-                </dt>
-                <dd className="break-all font-mono text-slate-100">
-                  {change.before}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs uppercase tracking-wide text-slate-400">
-                  {labels.after}
-                </dt>
-                <dd className="break-all font-mono text-slate-100">
-                  {change.after}
-                </dd>
-              </div>
-            </dl>
-          </li>
-        ))}
-      </ul>
+      <div
+        aria-label={`Mudanças de ${label}`}
+        className="diff-changes"
+        role="region"
+        tabIndex={0}
+      >
+        <ul>
+          {parsed.changes.map((change, index) => (
+            <li className="diff-change" key={index}>
+              <p className="diff-change__path mono">{change.path}</p>
+              <dl>
+                <div>
+                  <dt>{labels.before}</dt>
+                  <dd className="mono">{change.before}</dd>
+                </div>
+                <div>
+                  <dt>{labels.after}</dt>
+                  <dd className="mono">{change.after}</dd>
+                </div>
+              </dl>
+            </li>
+          ))}
+        </ul>
+      </div>
     );
   }
 
   return (
-    <div className="grid gap-2">
-      <p className="text-xs text-amber-200">
+    <>
+      <p className="diff__label">
         {parsed.kind === "raw"
           ? "Conteúdo não formatado (JSON inválido)."
           : "Formato de diff não reconhecido; exibindo JSON."}
       </p>
-      <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-white/8 bg-slate-950/50 p-3 font-mono text-xs text-slate-100">
+      <pre
+        aria-label="Conteúdo bruto do diff"
+        className="diff-raw mono"
+        role="region"
+        tabIndex={0}
+      >
         {parsed.text}
       </pre>
-    </div>
+    </>
   );
 }
 
-export function DiffCard({ entry, mode }: DiffCardProps) {
+export function DiffCard({ entry, mode, stepsLoading = false }: DiffCardProps) {
   const { diff, step } = entry;
   const formula = deltaFormula(mode);
+  const fallback = `Step ${shortId(String(diff.step_id))}`;
+  const label = step ? `${step.method} ${step.path}` : fallback;
 
   return (
-    <li className="grid gap-4 rounded-xl border border-white/8 bg-slate-950/40 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <li className="diff">
+      <div className="diff__head">
         {step ? (
-          <h3 className="break-all font-mono text-sm font-semibold text-white">
-            <span className="mr-2 text-cyan-200">{step.method}</span>
-            {step.path}
+          <h3 className="step-row__title">
+            <span className="method">{step.method}</span>
+            <span className="mono break-any">{step.path}</span>
           </h3>
+        ) : stepsLoading ? (
+          <h3 className="step-row__title">Carregando step…</h3>
         ) : (
-          <h3
-            className="font-mono text-sm font-semibold text-white"
-            title={diff.step_id}
-          >
-            Step {shortId(String(diff.step_id))}
+          <h3 className="step-row__title" title={String(diff.step_id)}>
+            <span className="mono break-any">{fallback}</span>
           </h3>
         )}
-        <span
-          className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-            diff.passed
-              ? "border-slate-300/20 bg-slate-300/10 text-slate-100"
-              : "border-amber-200/25 bg-amber-300/10 text-amber-100"
-          }`}
-        >
+        <Tarja variant={diff.passed ? "outline" : "ink"}>
           {diff.passed ? "Body igual" : "Body diferente"}
-        </span>
+        </Tarja>
       </div>
 
-      {diff.summary && <p className="text-sm text-slate-200">{diff.summary}</p>}
+      {diff.summary && <p className="diff__summary">{diff.summary}</p>}
 
-      <DiffContent mode={mode} raw={diff.diff_json} />
+      <DiffContent label={label} mode={mode} raw={diff.diff_json} />
 
-      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+      <dl className="meta meta--pair deltas">
         <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-400">
-            Δ latência ({formula})
-          </dt>
-          <dd className="font-mono text-slate-100">
-            {formatDelta(diff.delta_latency_ms, "ms")}
-          </dd>
+          <dt>Δ latência ({formula})</dt>
+          <dd className="mono">{formatDelta(diff.delta_latency_ms, "ms")}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-400">
-            Δ bytes ({formula})
-          </dt>
-          <dd className="font-mono text-slate-100">
-            {formatDelta(diff.delta_bytes, "bytes")}
-          </dd>
+          <dt>Δ bytes ({formula})</dt>
+          <dd className="mono">{formatDelta(diff.delta_bytes, "bytes")}</dd>
         </div>
       </dl>
     </li>

@@ -17,7 +17,24 @@ O projeto é somente frontend; o backend é externo e fora do escopo. Infra cobr
 
 ## Execução local com Docker Compose
 
-Requisitos: Docker com Docker Compose e acesso às imagens `node:22-alpine` e `nginx:alpine`.
+Requisitos:
+
+- Docker com BuildKit (padrão no Docker Desktop e no Engine 23+), Docker Compose **v2.17+** (`build.additional_contexts`) e acesso às imagens `node:22-alpine` e `nginx:alpine`.
+- O repositório privado `flyer-stylesheet` (`MatheusLigieri/flyer-stylesheet`) clonado **ao lado** deste, como `../flyer-stylesheet`. Outro caminho pode ser informado pela variável opcional `FLYER_STYLESHEET_DIR` (padrão `../flyer-stylesheet`, relativo a este repositório), por exemplo `FLYER_STYLESHEET_DIR=D:/outro/flyer-stylesheet docker compose --env-file .env.example up --build -d`.
+
+### Dependência `flyer-react` no build
+
+A SPA depende de `"flyer-react": "file:../flyer-stylesheet/react"`, instalado como cópia (`install-links=true` no `.npmrc`). O `dist/` do pacote não é versionado, então o Dockerfile o gera dentro da imagem:
+
+1. `flyer-react-build`: recebe o repositório irmão como contexto nomeado `flyer-stylesheet`, copia só `react/package.json`, `react/package-lock.json`, configs, `react/src` e `flyer/` (nunca o `node_modules` do host, que tem binários do Windows), roda `npm ci` e `npm run build`.
+2. `build`: coloca `package.json` + `dist/` do pacote em `/flyer-stylesheet/react` (onde o `file:` aponta a partir de `/app`), copia `package.json`, `package-lock.json` e `.npmrc`, roda `npm ci` e `npm run build` da SPA.
+3. Nginx serve `/app/dist`.
+
+Nada é escrito na pasta do `flyer-stylesheet`. A versão usada é a da working copy irmã, **sem pin** de commit/tag: builds podem mudar conforme o estado dessa pasta.
+
+Desenvolvimento local fora do Docker: antes do `npm install` da SPA, gere o pacote com `npm ci` e `npm run build` em `../flyer-stylesheet/react`; após mudanças no flyer, rebuild do pacote e novo `npm install` na SPA (é cópia, não symlink).
+
+CI futura (fora de escopo): exigirá checkout dos dois repositórios privados como pastas irmãs (token somente leitura ou deploy key para o `flyer-stylesheet`) e, de preferência, ref fixa; alternativa de longo prazo é publicar o `flyer-react` num registry privado.
 
 Na raiz do repositório, construa e inicie o frontend:
 
